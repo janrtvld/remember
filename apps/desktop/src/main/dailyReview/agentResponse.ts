@@ -43,6 +43,7 @@ const RESPONSE_SHAPE_KEYS = new Set([
   'decisions',
   'actionPoints',
   'openLoops',
+  'workstreams',
 ])
 
 export function parseJsonResponse(output: string) {

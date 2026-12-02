@@ -9,6 +9,16 @@ const WIKI_CONTENT_SCHEMA = {
     'Complete current Markdown body for the managed section. Preserve supported existing detail; do not truncate the page.',
 }
 
+const ATTENTION_INTERVAL_SCHEMA = {
+  type: 'object',
+  properties: {
+    startTime: { type: 'string', pattern: '^(?:[01]\\d|2[0-3]):[0-5]\\d$' },
+    endTime: { type: 'string', pattern: '^(?:(?:[01]\\d|2[0-3]):[0-5]\\d|24:00)$' },
+  },
+  required: ['startTime', 'endTime'],
+  additionalProperties: false,
+}
+
 export const FINAL_ANALYSIS_SCHEMA = {
   type: 'object',
   properties: {
@@ -112,14 +122,14 @@ export const FINAL_ANALYSIS_SCHEMA = {
     },
     projectAttention: {
       type: 'array',
-      maxItems: 5,
+      maxItems: 8,
       items: {
         type: 'object',
         properties: {
           project: { type: 'string', maxLength: 60 },
-          durationMinutes: { type: 'integer', minimum: 1 },
+          intervals: { type: 'array', items: ATTENTION_INTERVAL_SCHEMA },
         },
-        required: ['project', 'durationMinutes'],
+        required: ['project', 'intervals'],
         additionalProperties: false,
       },
     },
@@ -218,6 +228,21 @@ export const SHARD_ANALYSIS_SCHEMA = {
     decisions: { type: 'array', items: { type: 'string' } },
     actionPoints: { type: 'array', items: { type: 'string' } },
     openLoops: { type: 'array', items: { type: 'string' } },
+    workstreams: {
+      type: 'array',
+      maxItems: 16,
+      items: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', maxLength: 60 },
+          startTime: ATTENTION_INTERVAL_SCHEMA.properties.startTime,
+          endTime: ATTENTION_INTERVAL_SCHEMA.properties.endTime,
+          summary: { type: 'string', maxLength: 240 },
+        },
+        required: ['project', 'startTime', 'endTime', 'summary'],
+        additionalProperties: false,
+      },
+    },
   },
   required: [
     'range',
@@ -228,6 +253,7 @@ export const SHARD_ANALYSIS_SCHEMA = {
     'decisions',
     'actionPoints',
     'openLoops',
+    'workstreams',
   ],
   additionalProperties: false,
 }

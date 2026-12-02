@@ -748,10 +748,18 @@ export interface PersistedEpisodeAnalysis {
   generatedAt: number
 }
 
+export interface ProjectAttentionInterval {
+  startTime: string
+  endTime: string
+}
+
 export interface ProjectAttention {
   project: string
+  /** Recorded foreground minutes inside `intervals`; a model estimate on Days analyzed before intervals existed. */
   durationMinutes: number
   description: string
+  /** Local HH:mm stretches in which this project had the foreground. */
+  intervals?: ProjectAttentionInterval[]
 }
 
 export interface OpenTask {
