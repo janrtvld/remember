@@ -16,6 +16,7 @@ import { parseDayMemory, parseShardAnalysis } from '../src/main/dailyReview/anal
 import { FINAL_ANALYSIS_SCHEMA, SHARD_ANALYSIS_SCHEMA } from '../src/main/dailyReview/analysisSchemas'
 import { buildCodexSdkConfiguration } from '../src/main/dailyReview/codexAgentSdk'
 import * as productionPrompts from '../src/main/dailyReview/dayAnalysisPrompts'
+import { measureProjectAttention } from '../src/main/dailyReview/projectAttention'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 assert(process.env.TZ === 'Europe/Amsterdam', 'Run with TZ=Europe/Amsterdam to keep fixture and prompt times aligned')
@@ -103,7 +104,7 @@ write('manifest.json', manifest)
 async function run(entry: Case) {
   const runtime = mkdtempSync(path.join(tmpdir(), 'remember-day-quality-'))
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 300_000)
+  let timeout: NodeJS.Timeout | undefined
   const result: Record<string, unknown> = { id: entry.id, kind: entry.kind }
   try {
     const shards = partitionEvidence(compactContextEvidence(entry.evidence), {
@@ -118,6 +119,8 @@ async function run(entry: Case) {
     const usage: unknown[] = []
     async function infer(system: string, prompt: string, schema: object, stage: string) {
       assert(executable)
+      clearTimeout(timeout)
+      timeout = setTimeout(() => controller.abort(), 300_000)
       const full = `${system}\n\n${prompt}`
       writeFileSync(path.join(directory, `${entry.id}.${stage}.prompt.txt`), full)
       const config = buildCodexSdkConfiguration({
@@ -176,6 +179,15 @@ async function run(entry: Case) {
         'final'
       )
     )
+    // Controlled cases carry no app periods; their checks then bound the attributed spans.
+    const appPeriods = entry.evidence.filter((source) => source.kind === 'app-period')
+    if (appPeriods.length)
+      output.projectAttention = measureProjectAttention(
+        output.projectAttention ?? [],
+        entry.startedAt,
+        appPeriods,
+        entry.endedAt
+      )
     write(`${entry.id}.parsed.json`, output)
     const expected = entry.checks
     const checks: Record<string, boolean> = {}

@@ -723,9 +723,23 @@ test('admitted Day projection includes bounded project estimates with coverage, 
     refreshedAt: f.now,
     projects: [{ project: 'Woub', durationMinutes: 75 }],
   })
+  f.day.memory.projectAttention = [
+    {
+      project: 'Woub',
+      durationMinutes: 75,
+      description: '',
+      intervals: [{ startTime: '09:00', endTime: '10:30' }],
+    },
+  ]
+  f.day.memory.refreshedAt += 1
+  const measured = required(f.sync(f.now + 1))
+  assert.equal(
+    JSON.parse(measured.text).day.projectAttention.basis,
+    'recorded-foreground-minutes-within-model-attributed-project-intervals'
+  )
   f.day.memory.analysisProvenance = undefined
   f.day.memory.refreshedAt += 1
-  const legacy = required(f.sync(f.now + 1))
+  const legacy = required(f.sync(f.now + 2))
   assert.equal(JSON.parse(legacy.text).day.projectAttention, undefined)
 })
 

@@ -9,6 +9,7 @@ import type {
 } from '@remember/shared'
 import { createAgentError } from './agentErrors'
 import { normalizeResponseValue, parseClaudeResponse, parseJsonResponse, responseShape } from './agentResponse'
+import { MAX_ATTENTION_PROJECTS, normalizeAttentionIntervals } from './projectAttention'
 
 const WIKI_PAGE_SLUG_PATTERN =
   /^(?:projects|decisions|research|people|processes|concepts)\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/
@@ -22,6 +23,8 @@ export type ShardAnalysis = {
   decisions: string[]
   actionPoints: string[]
   openLoops: string[]
+  /** Where the shard's foreground time went, as local HH:mm stretches per project. */
+  workstreams: { project: string; startTime: string; endTime: string; summary: string }[]
 }
 
 function timeInMinutes(value: string, allowEndOfDay = false) {
@@ -78,16 +81,19 @@ function isConversationSummary(value: unknown): value is ConversationSummary {
   )
 }
 
-function isProjectAttention(value: unknown): value is ProjectAttention {
-  if (!value || typeof value !== 'object') return false
+/** The claimed stretches per project; the analyzer replaces their span with recorded foreground minutes. */
+function normalizeProjectAttention(value: unknown): ProjectAttention[] {
+  if (!value || typeof value !== 'object') return []
   const attention = value as Partial<ProjectAttention>
-  return (
-    typeof attention.project === 'string' &&
-    typeof attention.durationMinutes === 'number' &&
-    Number.isFinite(attention.durationMinutes) &&
-    attention.durationMinutes > 0 &&
-    (attention.description == null || typeof attention.description === 'string')
+  const project = typeof attention.project === 'string' ? attention.project.trim() : ''
+  const intervals = normalizeAttentionIntervals(normalizeCollection(attention.intervals))
+  if (!project || !intervals.length) return []
+  const durationMinutes = intervals.reduce(
+    (total, interval) =>
+      total + (timeInMinutes(interval.endTime, true) ?? 0) - (timeInMinutes(interval.startTime) ?? 0),
+    0
   )
+  return [{ project, durationMinutes, description: '', intervals }]
 }
 
 function isOpenTask(value: unknown): value is OpenTask {
@@ -249,15 +255,9 @@ function normalizeDayMemory(value: unknown): Omit<DayMemory, 'refreshedAt' | 'co
       }))
       .filter((change) => change.id && change.title && change.reason),
     projectAttention: projectAttention
-      .filter(isProjectAttention)
-      .map((attention) => ({
-        project: attention.project.trim(),
-        durationMinutes: Math.round(attention.durationMinutes),
-        description: attention.description?.trim() ?? '',
-      }))
-      .filter((attention) => attention.project && attention.durationMinutes > 0)
+      .flatMap(normalizeProjectAttention)
       .sort((first, second) => second.durationMinutes - first.durationMinutes)
-      .slice(0, 5),
+      .slice(0, MAX_ATTENTION_PROJECTS),
     conversations: conversations
       .filter(isConversationSummary)
       .map((conversation) => ({
@@ -352,6 +352,12 @@ function normalizeShardAnalysis(value: unknown): ShardAnalysis {
     decisions: normalizeStringList(analysis.decisions),
     actionPoints: normalizeStringList(analysis.actionPoints),
     openLoops: normalizeStringList(analysis.openLoops),
+    workstreams: normalizeCollection(analysis.workstreams).flatMap((value) => {
+      const { project, summary } = (value ?? {}) as { project?: unknown; summary?: unknown }
+      const [interval] = normalizeAttentionIntervals([value])
+      if (typeof project !== 'string' || !project.trim() || !interval) return []
+      return [{ project: project.trim(), ...interval, summary: typeof summary === 'string' ? summary.trim() : '' }]
+    }),
   }
 }
 

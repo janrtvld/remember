@@ -55,7 +55,9 @@ function compactDay(memory: DayMemory, date: string) {
     ...(memory.projectAttention?.length
       ? {
           projectAttention: {
-            basis: 'model-estimated-project-attention-not-measured-work-hours',
+            basis: memory.projectAttention.every((attention) => attention.intervals)
+              ? 'recorded-foreground-minutes-within-model-attributed-project-intervals'
+              : 'model-estimated-project-attention-not-measured-work-hours',
             coverageThrough: memory.coveredThrough,
             refreshedAt: memory.refreshedAt,
             projects: memory.projectAttention.slice(0, 5).map(({ project, durationMinutes }) => ({

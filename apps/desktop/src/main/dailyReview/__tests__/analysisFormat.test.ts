@@ -30,7 +30,17 @@ const memoryJson = JSON.stringify({
       },
     },
   ],
-  projectAttention: [{ project: ' Remember ', durationMinutes: 91.4, description: ' Finished the release flow. ' }],
+  projectAttention: [
+    {
+      project: ' Remember ',
+      intervals: [
+        { startTime: '10:00', endTime: '11:00' },
+        { startTime: '09:00', endTime: '09:31' },
+        { startTime: '12:00', endTime: '11:00' },
+      ],
+    },
+    { project: 'No stretches', intervals: [] },
+  ],
   conversations: [
     {
       startTime: '11:30',
@@ -155,7 +165,15 @@ describe('parseDayMemory', () => {
       },
     ])
     assert.deepEqual(memory.projectAttention, [
-      { project: 'Remember', durationMinutes: 91, description: 'Finished the release flow.' },
+      {
+        project: 'Remember',
+        durationMinutes: 91,
+        description: '',
+        intervals: [
+          { startTime: '09:00', endTime: '09:31' },
+          { startTime: '10:00', endTime: '11:00' },
+        ],
+      },
     ])
     assert.equal(memory.conversations[0]?.title, 'Pricing call')
     assert.equal(memory.conversations[0]?.summary, 'Discussed the rollout constraints and agreed to release on Friday.')
@@ -311,6 +329,7 @@ describe('parseDayMemory', () => {
       decisions: [],
       actionPoints: ['Run the release check.'],
       openLoops: ['Confirm code verification.'],
+      workstreams: [],
     })
   })
 
@@ -328,6 +347,9 @@ describe('parseDayMemory', () => {
       decisions: [],
       actionPoints: [],
       openLoops: [],
+      workstreams: [
+        { project: 'Remember', startTime: '12:17', endTime: '12:32', summary: 'Reviewed the import logs.' },
+      ],
     }
 
     assert.deepEqual(parseShardAnalysis(JSON.stringify(shard)), shard)
@@ -343,6 +365,7 @@ describe('parseDayMemory', () => {
       decisions: [],
       actionPoints: ['Patch the validator.'],
       openLoops: [],
+      workstreams: [],
     }
     const output = JSON.stringify([
       { type: 'system', subtype: 'init' },
@@ -470,7 +493,7 @@ describe('parseDayMemory', () => {
     const value = JSON.parse(memoryJson)
     value.currentFocus = undefined
     value.decisions = undefined
-    value.projectAttention = [{ project: 'Remember', durationMinutes: 45 }]
+    value.projectAttention = { project: 'Remember', intervals: { startTime: '09:00', endTime: '09:45' } }
     value.conversations.push({ startTime: '15:00', endTime: '14:00', title: 'Bad interval', description: 'Ignore' })
     value.timeline.push({ startTime: '18:00', endTime: '18:00', title: 'Bad interval', description: 'Ignore' })
 
@@ -478,7 +501,14 @@ describe('parseDayMemory', () => {
 
     assert.equal(memory.currentFocus, null)
     assert.deepEqual(memory.decisions, [])
-    assert.deepEqual(memory.projectAttention, [{ project: 'Remember', durationMinutes: 45, description: '' }])
+    assert.deepEqual(memory.projectAttention, [
+      {
+        project: 'Remember',
+        durationMinutes: 45,
+        description: '',
+        intervals: [{ startTime: '09:00', endTime: '09:45' }],
+      },
+    ])
     assert.equal(
       memory.conversations.some((conversation) => conversation.title === 'Bad interval'),
       false
@@ -555,6 +585,7 @@ describe('parseDayMemory', () => {
       decisions: [],
       actionPoints: [],
       openLoops: [],
+      workstreams: [],
     }
 
     assert.deepEqual(parseClaudeShardAnalysis(JSON.stringify({ result: JSON.stringify(shard) })), shard)

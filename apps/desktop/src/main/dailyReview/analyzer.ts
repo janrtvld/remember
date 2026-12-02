@@ -105,6 +105,7 @@ import {
 } from './dayWikiUpdates'
 import { getEvidenceStore } from './evidenceRepository'
 import { INBOX_TASK_POLICY } from './inboxTaskPolicy'
+import { measureProjectAttention } from './projectAttention'
 import { timelineEvidenceReferences } from './timelineItems'
 import { readUserActivity } from './userActivityReader'
 import {
@@ -1486,7 +1487,11 @@ export async function generateDayMemory(
   })
   const previousMemory = admitted.previousMemory
   personalWikiPages = admitted.wikiPages
-  const { after, wikiAfter, previousWikiThrough } = dayWikiAnalysisWindow(session.startedAt, previousMemory, reason)
+  const window = dayWikiAnalysisWindow(session.startedAt, previousMemory, reason)
+  const { wikiAfter, previousWikiThrough } = window
+  // Attention saved before intervals existed is an unmeasured estimate that an
+  // incremental refresh cannot extend, so that Day is accounted for once in full.
+  const after = previousMemory?.projectAttention?.some((attention) => !attention.intervals) ? null : window.after
   const allEvidence = admitted.evidence
   const previousEpisodeIds = new Set(
     (previousMemory?.conversations ?? []).flatMap((conversation) =>
@@ -1740,7 +1745,12 @@ export async function generateDayMemory(
       outcomes: generated.outcomes,
       decisions: generated.decisions,
       openLoops: [],
-      projectAttention: generated.projectAttention,
+      projectAttention: measureProjectAttention(
+        generated.projectAttention ?? [],
+        session.startedAt,
+        allEvidence.filter((entry) => entry.kind === 'app-period'),
+        coveredThrough
+      ),
       conversations: generated.conversations,
       classifiedNonConversationWindows: generated.classifiedNonConversationWindows,
       knowledgeSuggestions,
