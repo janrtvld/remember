@@ -16,6 +16,16 @@ export type MicrophoneAudioChunk = {
   sampleTime: number | null
 }
 
+/** A capture failure with a fixed, privacy-safe reason for restart diagnostics. */
+export class MicrophoneFailure extends Error {
+  constructor(
+    readonly reason: string,
+    message: string
+  ) {
+    super(message)
+  }
+}
+
 export type MicrophoneMessage = Record<string, unknown> & { type?: string; id?: number; ok?: boolean }
 export type MicrophoneTransport = {
   send: (message: MicrophoneMessage) => void
@@ -130,7 +140,7 @@ export class SharedMicrophoneService {
     })
     this.ready = ready
     const timeout = setTimeout(() => {
-      this.fail(new Error('Microphone recorder did not become ready'), generation)
+      this.fail(new MicrophoneFailure('ready-timeout', 'Microphone recorder did not become ready'), generation)
     }, this.dependencies.timeoutMs ?? COMMAND_TIMEOUT_MS)
     this.rejectReady = (error) => {
       clearTimeout(timeout)
@@ -167,7 +177,7 @@ export class SharedMicrophoneService {
     const id = ++this.nextCommandId
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.fail(new Error(`Microphone command timed out: ${type}`), generation)
+        this.fail(new MicrophoneFailure('command-timeout', `Microphone command timed out: ${type}`), generation)
       }, this.dependencies.timeoutMs ?? COMMAND_TIMEOUT_MS)
       this.pending.set(id, { resolve, reject, timer })
       try {
@@ -358,6 +368,7 @@ export class SharedMicrophoneService {
   private fail(error: Error, generation = this.generation) {
     if (generation !== this.generation) return
     ++this.generation
+    const reason = error instanceof MicrophoneFailure ? error.reason : 'microphone-capture-failed'
     const transport = this.transport
     this.transport = null
     this.rejectReady?.(error)
@@ -377,7 +388,7 @@ export class SharedMicrophoneService {
     this.pending.clear()
     this.conversation = null
     for (const [lease, callbacks] of this.leases) {
-      callbacks.onError('microphone-capture-failed', error.message)
+      callbacks.onError(reason, error.message)
       lease.close()
     }
     this.leases.clear()

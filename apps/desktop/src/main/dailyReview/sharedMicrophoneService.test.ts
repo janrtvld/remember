@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { type TestContext, test } from 'node:test'
 import type { DictationRecorderEvent } from '@remember/shared'
-import { type MicrophoneMessage, SharedMicrophoneService } from './sharedMicrophoneService'
+import { MicrophoneFailure, type MicrophoneMessage, SharedMicrophoneService } from './sharedMicrophoneService'
 
 type Command = { id: number; type: string; session_id?: number; output_path?: string }
 class Helper {
@@ -43,8 +43,8 @@ class Helper {
     })
   }
 
-  crash() {
-    this.onFailure(new Error('Recorder crashed'))
+  crash(error: Error = new Error('Recorder crashed')) {
+    this.onFailure(error)
   }
 
   dispose() {
@@ -192,10 +192,14 @@ test('route selection is refreshed, preserves explicit devices, and allows the b
 test('recorder crash closes leases, reports interruption, and stale process events cannot affect the replacement', async (t) => {
   const f = fixture(t)
   const failures: string[] = []
+  const codes: string[] = []
   const lease = f.service.startConversation('/conversation', 60000, {
     onReady: () => {},
     onChunk: () => {},
-    onError: (_code, message) => failures.push(message),
+    onError: (code, message) => {
+      codes.push(code)
+      failures.push(message)
+    },
   })
   await nextTurn()
   await f.service.startDictation({ sessionId: 1, forceBuiltInMicrophone: false }, f.onEvent)
@@ -203,6 +207,7 @@ test('recorder crash closes leases, reports interruption, and stale process even
   first.crash()
   await lease.closed
   assert.equal(failures.length, 1)
+  assert.deepEqual(codes, ['microphone-capture-failed'])
   assert.equal(f.events.filter((event) => event.type === 'error').length, 1)
   assert.equal(await f.service.startDictation({ sessionId: 2, forceBuiltInMicrophone: false }, f.onEvent), true)
   assert.equal(f.helpers.length, 2)
@@ -450,4 +455,18 @@ test('disposal waits for the microphone renderer and rejects reacquisition', asy
   f.helpers[0].closed()
   await closed
   assert.equal(finished, true)
+})
+
+test('a classified transport failure reaches subscribers with its fixed reason', async (t) => {
+  const f = fixture(t)
+  const codes: string[] = []
+  const lease = f.service.startConversation('/conversation', 60000, {
+    onReady: () => {},
+    onChunk: () => {},
+    onError: (code) => codes.push(code),
+  })
+  await nextTurn()
+  f.helpers[0].crash(new MicrophoneFailure('audio-stalled', 'Microphone stopped delivering audio'))
+  await lease.closed
+  assert.deepEqual(codes, ['audio-stalled'])
 })

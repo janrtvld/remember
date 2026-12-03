@@ -261,6 +261,7 @@ const captureChunkDuration = () =>
 const QA_SYNTHETIC_ACTIVE_LEVEL = 0.004
 const DAY_ROLLOVER_DELAY_MS = 1_000
 const SYSTEM_AUDIO_RESTART_DELAYS_MS = [1_000, 5_000, 15_000, 30_000, 60_000] as const
+const MICROPHONE_REPORT_AFTER_ATTEMPTS = 3
 const CONTEXT_PERSIST_DELAY_MS = 10_000
 const CONTEXT_HEALTH_CHECK_MS = 15_000
 const CONTEXT_STALE_AFTER_MS = 45_000
@@ -1331,16 +1332,18 @@ function scheduleMicrophoneRestart(code: string, message: string): void {
   )
     return
   console.warn(`[daily-review] native microphone interrupted (${code}); retrying:`, message)
-  reportAppError(new Error('Microphone capture interrupted'), {
-    area: 'audio-capture',
-    code: 'microphone-capture-interrupted',
-    tags: { reason: code },
-    diagnostics: {
-      attempt: microphoneRestartAttempts + 1,
-      microphone_ready: microphoneName != null,
-      system_audio_ready: systemAudioReady,
-    },
-  })
+  // Restarts recover isolated interruptions; report only when recovery keeps failing.
+  if (microphoneRestartAttempts + 1 === MICROPHONE_REPORT_AFTER_ATTEMPTS)
+    reportAppError(new Error('Microphone capture interrupted'), {
+      area: 'audio-capture',
+      code: 'microphone-capture-interrupted',
+      tags: { reason: code },
+      diagnostics: {
+        attempt: microphoneRestartAttempts + 1,
+        microphone_ready: microphoneName != null,
+        system_audio_ready: systemAudioReady,
+      },
+    })
   stopMicrophoneAudioProcess()
   microphoneName = null
   microphoneLastChunkAt = null
