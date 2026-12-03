@@ -6,7 +6,7 @@ import { registerHooks } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import type { MicrophoneMessage, MicrophoneTransport } from './sharedMicrophoneService'
+import type { MicrophoneFailure, MicrophoneMessage, MicrophoneTransport } from './sharedMicrophoneService'
 
 const ipcMain = new EventEmitter()
 let captureWindow: FakeCaptureWindow
@@ -171,6 +171,7 @@ test('wall-clock corrections do not interrupt valid PCM; a real monotonic stall 
   await new Promise<void>((resolve) => setImmediate(resolve))
   assert.equal(failures.length, 1, 'A real audio stall must still fail when the wall clock moves backward')
   assert.match(failures[0].message, /stopped delivering audio/)
+  assert.equal((failures[0] as MicrophoneFailure).reason, 'audio-stalled')
   const chunks = events.filter((event) => event.type === 'chunk')
   assert.equal(chunks.length, 1)
   assert.equal(chunks[0].sample_count, 384)
@@ -224,6 +225,7 @@ test('invalid PCM fails capture without publishing an audio level or acknowledge
   await new Promise<void>((resolve) => setImmediate(resolve))
   assert.equal(failures.length, 1)
   assert.match(failures[0].message, /Invalid microphone PCM block/)
+  assert.equal((failures[0] as MicrophoneFailure).reason, 'writer-failed')
   assert.equal(captureWindow.sent.length, sentBefore)
 })
 
