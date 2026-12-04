@@ -149,7 +149,7 @@ describe('Wiki CLI protocol', () => {
       title: 'Missing',
       content: 'Do not create this',
     })
-    assert.deepEqual(missing, { id: '3', ok: false, error: 'wiki-page-not-found' })
+    assert(!missing.ok && missing.error.startsWith('wiki-page-not-found: Nothing was saved.'))
     assert.equal(pages.get('personal')?.length, 1)
   })
 

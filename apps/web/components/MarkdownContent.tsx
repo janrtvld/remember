@@ -4,6 +4,7 @@ import type { ExtraProps } from 'react-markdown'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { twMerge } from 'tailwind-merge'
+import { remarkWikiBlocks } from './wikiMarkdownBlocks'
 import { wikiMarkdownHref } from './wikiRoutes'
 
 export const markdownContentClassName =
@@ -75,7 +76,7 @@ export function MarkdownContent({
     <div className={twMerge(markdownContentClassName, className)}>
       <ReactMarkdown
         {...props}
-        remarkPlugins={[remarkGfm, ...(remarkPlugins ?? [])]}
+        remarkPlugins={[remarkGfm, ...(wikiSpaceId ? [remarkWikiBlocks] : []), ...(remarkPlugins ?? [])]}
         components={{
           a: (linkProps) => <MarkdownLink {...linkProps} wikiSpaceId={wikiSpaceId} />,
           table: MarkdownTable,

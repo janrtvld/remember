@@ -5,20 +5,26 @@ import { readLocalStorageJson, removeLocalStorageItem, writeLocalStorageJson } f
 import { useI18n } from '@internal/locales'
 import { Button } from '@internal/ui/Button'
 import type { SaveWikiPageInput, WikiPage } from '@remember/shared'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
 import Placeholder from '@tiptap/extension-placeholder'
 import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { FileText as IconFileText } from 'lucide-react'
+import { FileText as IconFileText, Plus as IconPlusSmall } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { preserveManualMeetingSource } from './conversationSpaceContext'
 import { markdownContentClassName, markdownTableClassName } from './MarkdownContent'
+import { WikiOutline } from './WikiOutline'
+import { WikiSelectionToolbar } from './WikiSelectionToolbar'
+import { type SlashMenuKeyHandler, WikiSlashMenu } from './WikiSlashMenu'
+import { Callout, Collapsible } from './wikiBlocks'
 import { wikiDraftStorageKey } from './wikiDrafts'
 import { createWikiLink } from './wikiLink'
 import { normalizeWikiEditorMarkdown } from './wikiMarkdown'
+import { relativeTime, wikiEditorName } from './wikiPageMeta'
 import { wikiPageHref } from './wikiRoutes'
 
 type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'conflict' | 'error'
@@ -64,6 +70,9 @@ export function WikiEditor({
   subpages,
   creationError,
   startWithBlankTitle = false,
+  onOpenHistory,
+  onCreateSubpage,
+  creatingSubpage = false,
 }: {
   spaceId: string
   page: WikiPage
@@ -73,8 +82,11 @@ export function WikiEditor({
   subpages: WikiPage[]
   creationError: string | null
   startWithBlankTitle?: boolean
+  onOpenHistory?: () => void
+  onCreateSubpage?: () => void
+  creatingSubpage?: boolean
 }) {
-  const { t } = useI18n()
+  const { t, dateLocale } = useI18n()
   const { registerWikiEditorFlush, canAccessWikiSpace } = useLocalBridge()
   const router = useRouter()
   const draftStorageKey = useRef(wikiDraftStorageKey(spaceId, page.slug)).current
@@ -96,6 +108,7 @@ export function WikiEditor({
   const saveRequestedRef = useRef(false)
   const saveLoopRef = useRef<Promise<void> | null>(null)
   const isMountedRef = useRef(true)
+  const slashKeyRef = useRef<SlashMenuKeyHandler | null>(null)
 
   const storeDraft = useCallback(
     (draft: Omit<StoredWikiDraft, 'version'>) => {
@@ -237,6 +250,10 @@ export function WikiEditor({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: false }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      Callout,
+      Collapsible,
       TableKit.configure({
         table: { renderWrapper: true, HTMLAttributes: { class: markdownTableClassName } },
         tableHeader: { HTMLAttributes: { scope: 'col' } },
@@ -257,7 +274,7 @@ export function WikiEditor({
         'aria-multiline': 'true',
         role: 'textbox',
         spellcheck: 'true',
-        class: `wiki-markdown-editor ${markdownContentClassName} flex-1 caret-blue-700 outline-none [&_.tableWrapper]:my-4 [&_.tableWrapper]:max-w-full [&_.tableWrapper]:overflow-x-auto`,
+        class: `wiki-markdown-editor ${markdownContentClassName} flex-1 caret-blue-700 outline-none [&_:is(h1,h2,h3)]:scroll-mt-20 [&_.tableWrapper]:my-4 [&_.tableWrapper]:max-w-full [&_.tableWrapper]:overflow-x-auto`,
       },
       handleDOMEvents: {
         keydown: (_view, event) => {
@@ -272,6 +289,10 @@ export function WikiEditor({
         },
       },
       handleKeyDown: (_view, event) => {
+        if (slashKeyRef.current?.(event)) {
+          event.preventDefault()
+          return true
+        }
         if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === 's') {
           event.preventDefault()
           void saveDraft()
@@ -398,8 +419,9 @@ export function WikiEditor({
   }
 
   return (
-    <article className="mx-auto flex min-h-full w-full max-w-[800px] flex-col px-6 py-10 sm:px-10 md:py-12">
-      <header className="flex items-start gap-4">
+    <article className="relative mx-auto flex min-h-full w-full max-w-[800px] flex-col px-6 py-10 sm:px-10 md:py-12">
+      <WikiOutline editor={editor} />
+      <header className="group/header flex items-start gap-4">
         <label htmlFor="wiki-page-title" className="sr-only">
           {t('Paginatitel')}
         </label>
@@ -434,8 +456,21 @@ export function WikiEditor({
             <span className="text-amber-700">{t('Nieuwere versie beschikbaar')}</span>
           ) : null}
           {saveStatus === 'error' ? <span className="text-danger-700">{t('Opslaan mislukt')}</span> : null}
+          {onCreateSubpage && saveStatus !== 'conflict' && saveStatus !== 'error' && title.trim() ? (
+            <Button
+              variant="text"
+              color="secondary"
+              disabled={creatingSubpage}
+              onClick={onCreateSubpage}
+              className="-my-1.5 h-7 px-1.5 text-xs opacity-0 transition-opacity focus-visible:opacity-100 group-hover/header:opacity-100 pointer-coarse:opacity-100"
+            >
+              <IconPlusSmall className="size-3.5" aria-hidden="true" />
+              {t('Pagina toevoegen')}
+            </Button>
+          ) : null}
         </div>
       </header>
+      <WikiPageMetaLine page={page} locale={dateLocale} onOpenHistory={onOpenHistory} />
 
       {saveStatus === 'conflict' ? (
         <div className="mt-5 flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
@@ -487,10 +522,45 @@ export function WikiEditor({
         </p>
       ) : null}
 
+      {editor ? <WikiSelectionToolbar editor={editor} /> : null}
+      <WikiSlashMenu editor={editor} keyHandlerRef={slashKeyRef} onCreatePage={onCreateSubpage} />
       <EditorContent
         editor={editor}
         className={`${subpages.length ? 'mt-6' : 'mt-4'} flex min-h-[28rem] w-full flex-1 flex-col [&_.ProseMirror>*:first-child]:mt-0 [&_.ProseMirror]:flex-1`}
       />
     </article>
+  )
+}
+
+function WikiPageMetaLine({
+  page,
+  locale,
+  onOpenHistory,
+}: {
+  page: WikiPage
+  locale: string
+  onOpenHistory?: () => void
+}) {
+  const { t } = useI18n()
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((tick) => tick + 1), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const editor = wikiEditorName(page.updatedBy, t)
+  const time = relativeTime(page.updatedAt, locale) ?? t('zojuist')
+  const label = editor ? t('{actor} bewerkte {time}', { actor: editor, time }) : t('Bijgewerkt {time}', { time })
+  const className = 'mt-1 w-fit text-slate-500 text-xs'
+  return onOpenHistory ? (
+    <button
+      type="button"
+      onClick={onOpenHistory}
+      title={t('Paginageschiedenis')}
+      className={`${className} -mx-1 rounded px-1 outline-none transition-colors duration-150 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-400`}
+    >
+      {label}
+    </button>
+  ) : (
+    <p className={className}>{label}</p>
   )
 }

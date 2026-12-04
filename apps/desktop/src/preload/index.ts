@@ -146,6 +146,7 @@ const bridge: RememberBridge = {
   restoreWikiPageRevision: (input) => ipcRenderer.invoke(CHANNELS.restoreWikiPageRevision, input),
   undoWikiLearning: (input) => ipcRenderer.invoke(CHANNELS.undoWikiLearning, input),
   moveWikiProject: (input) => ipcRenderer.invoke(CHANNELS.moveWikiProject, input),
+  moveWikiPage: (input) => ipcRenderer.invoke(CHANNELS.moveWikiPage, input),
   applyKnowledgeSuggestion: (input) => ipcRenderer.invoke(CHANNELS.applyKnowledgeSuggestion, input),
   dismissKnowledgeSuggestion: (input) => ipcRenderer.invoke(CHANNELS.dismissKnowledgeSuggestion, input),
   getCliSetupStatus: () => ipcRenderer.invoke(CHANNELS.cliGetSetupStatus),

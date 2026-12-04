@@ -45,6 +45,10 @@ REMEMBER_AGENT={{AGENT_PROVIDER}} "$HOME/.local/bin/remember" wiki search "launc
 REMEMBER_AGENT={{AGENT_PROVIDER}} "$HOME/.local/bin/remember" wiki read projects/launch --space team-space
 ```
 
+## Write with the MCP tool when connected
+
+When `remember_wiki_save` is available, use it instead of the CLI below: read the page with `remember_wiki_read`, then pass `space`, `slug`, `expectedRevision` and either `patch` edits or the full `content`, plus a one-line `summary`. To create a page, omit `slug` and pass `title`, `content` and a `category` or `parent`. A Suggest-mode Space returns `status: "proposed"`, which the person reviews in Remember.
+
 ## Write the complete page body
 
 `wiki write` replaces the page body with the reconciled content. Put the body, without the leading `# Title`, in a temporary UTF-8 file.

@@ -7,6 +7,8 @@ import type {
   Day,
   DeleteWikiPageInput,
   KnowledgeSuggestionActionInput,
+  MoveWikiPageInput,
+  MoveWikiPageResult,
   MoveWikiProjectInput,
   RemoveLocalWikiSpaceInput,
   ReorderWikiSpacesInput,
@@ -21,17 +23,17 @@ import type {
   WikiProjectAssignment,
   WikiSpace,
 } from '@remember/shared'
-import { defaultPersonalWikiSpaceName, PERSONAL_WIKI_SPACE_ID } from '@remember/shared'
+import { defaultPersonalWikiSpaceName, PERSONAL_WIKI_SPACE_ID, WIKI_PAGE_CATEGORIES } from '@remember/shared'
 import { app } from 'electron'
 import { isContextImportRunning } from './contextImportStatus'
 import {
   applyManagedKnowledgeUpdatesAt,
   createKnowledgePageAt,
-  deleteKnowledgePageAt,
   deleteKnowledgePageTreeAt,
   getKnowledgePageHistoryAt,
   listKnowledgePagesAt,
   listPersonalWikiChanges,
+  moveKnowledgePageAt,
   moveKnowledgePageTreeAt,
   personalWikiDirectory,
   prepareManagedKnowledgeUpdatesAt,
@@ -66,6 +68,7 @@ import {
   isWikiSpaceColor,
   isWikiSpaceIcon,
   isWikiSpaceId,
+  normalizeWikiPinnedSlugs,
   normalizeWikiSpaceDescription,
   normalizeWikiSpaceName,
 } from './wikiSpaceValidation'
@@ -79,6 +82,7 @@ function defaultPersonalSpace(): WikiSpaceMetadata {
     icon: 'lock',
     color: 'slate',
     maintenanceMode: 'auto',
+    pinnedSlugs: [],
   }
 }
 
@@ -143,6 +147,7 @@ function readPrivateSpaces() {
         icon: isWikiSpaceIcon(candidate.icon) ? candidate.icon : 'lock',
         color: isWikiSpaceColor(candidate.color) ? candidate.color : 'slate',
         maintenanceMode: candidate.maintenanceMode === 'suggest' ? 'suggest' : 'auto',
+        pinnedSlugs: normalizeWikiPinnedSlugs(candidate.pinnedSlugs) ?? [],
       },
     ]
   })
@@ -179,6 +184,7 @@ function readPersonalSpace(): WikiSpaceMetadata {
       candidate.maintenanceMode === 'auto' || candidate.maintenanceMode === 'suggest'
         ? candidate.maintenanceMode
         : fallback.maintenanceMode,
+    pinnedSlugs: normalizeWikiPinnedSlugs(candidate.pinnedSlugs) ?? [],
   }
 }
 
@@ -265,6 +271,7 @@ export function createLocalWikiSpace(input: CreateLocalWikiSpaceInput, days: Day
     icon: 'lock',
     color: 'slate',
     maintenanceMode: 'auto',
+    pinnedSlugs: [],
   }
   mkdirSync(spaceWikiDirectory(space.id), { recursive: true })
   writeKnowledgeIndex(spaceWikiDirectory(space.id))
@@ -282,7 +289,9 @@ export async function updateWikiSpace(input: UpdateWikiSpaceInput, days: Day[]) 
     input.description !== undefined ||
     input.icon !== undefined ||
     input.color !== undefined ||
-    input.maintenanceMode !== undefined
+    input.maintenanceMode !== undefined ||
+    input.pinnedSlugs !== undefined
+  const pinnedSlugs = input.pinnedSlugs === undefined ? undefined : normalizeWikiPinnedSlugs(input.pinnedSlugs)
   const name = input.name === undefined ? undefined : normalizeWikiSpaceName(input.name)
   const description = input.description === undefined ? undefined : normalizeWikiSpaceDescription(input.description)
   if (
@@ -291,7 +300,8 @@ export async function updateWikiSpace(input: UpdateWikiSpaceInput, days: Day[]) 
     (input.description !== undefined && description === null) ||
     (input.icon !== undefined && !isWikiSpaceIcon(input.icon)) ||
     (input.color !== undefined && !isWikiSpaceColor(input.color)) ||
-    (input.maintenanceMode !== undefined && input.maintenanceMode !== 'auto' && input.maintenanceMode !== 'suggest')
+    (input.maintenanceMode !== undefined && input.maintenanceMode !== 'auto' && input.maintenanceMode !== 'suggest') ||
+    pinnedSlugs === null
   ) {
     throw new Error('invalid-wiki-space-metadata')
   }
@@ -304,6 +314,7 @@ export async function updateWikiSpace(input: UpdateWikiSpaceInput, days: Day[]) 
       icon: input.icon ?? current.icon,
       color: input.color ?? current.color,
       maintenanceMode: input.maintenanceMode ?? current.maintenanceMode,
+      pinnedSlugs: pinnedSlugs ?? current.pinnedSlugs ?? [],
     })
     emitWikiContentChanged()
     return getWikiOverview(days)
@@ -318,6 +329,7 @@ export async function updateWikiSpace(input: UpdateWikiSpaceInput, days: Day[]) 
       icon: input.icon ?? privateSpace.icon,
       color: input.color ?? privateSpace.color,
       maintenanceMode: input.maintenanceMode ?? privateSpace.maintenanceMode,
+      pinnedSlugs: pinnedSlugs ?? privateSpace.pinnedSlugs ?? [],
     }
     writePrivateSpaces(readPrivateSpaces().map((space) => (space.id === privateSpace.id ? next : space)))
     emitWikiContentChanged()
@@ -378,6 +390,44 @@ export async function moveWikiProject(input: MoveWikiProjectInput, days: Day[]) 
   invalidateWikiContext()
   emitWikiContentChanged()
   return getWikiOverview(days)
+}
+
+export async function moveWikiPage(input: MoveWikiPageInput): Promise<MoveWikiPageResult> {
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    typeof input.spaceId !== 'string' ||
+    typeof input.slug !== 'string' ||
+    (input.destinationSpaceId !== undefined && typeof input.destinationSpaceId !== 'string') ||
+    (input.parentSlug === undefined) === (input.category === undefined) ||
+    (input.parentSlug !== undefined && typeof input.parentSlug !== 'string') ||
+    (input.category !== undefined && !(WIKI_PAGE_CATEGORIES as readonly unknown[]).includes(input.category))
+  )
+    throw new Error('invalid-wiki-page-move')
+  const destinationSpaceId = input.destinationSpaceId ?? input.spaceId
+  const moved = moveKnowledgePageAt(
+    localSpaceDirectory(input.spaceId),
+    localSpaceDirectory(destinationSpaceId),
+    input.slug,
+    (input.parentSlug ?? input.category) as string
+  )
+  if (moved.slug !== input.slug || destinationSpaceId !== input.spaceId) {
+    const remap = (slug: string) =>
+      slug === input.slug || slug.startsWith(`${input.slug}/`) ? moved.slug + slug.slice(input.slug.length) : slug
+    const source = getWikiAccess().spaces.find((space) => space.id === input.spaceId)
+    const pins = source?.pinnedSlugs ?? []
+    const nextPins = destinationSpaceId === input.spaceId ? pins.map(remap) : pins.filter((pin) => remap(pin) === pin)
+    if (nextPins.some((pin, index) => pin !== pins[index]) || nextPins.length !== pins.length)
+      writeSpacePins(input.spaceId, nextPins)
+    if (validProjectSlug(input.slug))
+      writeWikiProjectAssignments(
+        readWikiProjectAssignments().filter((assignment) => assignment.projectSlug !== input.slug)
+      )
+    recordProjectLocation(destinationSpaceId, moved.slug)
+  }
+  invalidateWikiContext()
+  emitWikiContentChanged()
+  return { spaceId: destinationSpaceId, slug: moved.slug }
 }
 
 export async function wikiPagesForAnalysis() {
@@ -613,11 +663,25 @@ export async function undoWikiLearning(input: RestoreWikiPageRevisionInput) {
   return pages
 }
 
+function writeSpacePins(spaceId: string, pinnedSlugs: string[]) {
+  if (spaceId === PERSONAL_WIKI_SPACE_ID) writePersonalSpace({ ...readPersonalSpace(), pinnedSlugs })
+  else
+    writePrivateSpaces(
+      readPrivateSpaces().map((candidate) => (candidate.id === spaceId ? { ...candidate, pinnedSlugs } : candidate))
+    )
+}
+
+function unpinDeletedPages(spaceId: string, slug: string) {
+  const pinned = getWikiAccess().spaces.find((candidate) => candidate.id === spaceId)?.pinnedSlugs ?? []
+  const remaining = pinned.filter((pin) => pin !== slug && !pin.startsWith(`${slug}/`))
+  if (remaining.length !== pinned.length) writeSpacePins(spaceId, remaining)
+}
+
 export async function deleteWikiPage(input: DeleteWikiPageInput) {
   const directory = localSpaceDirectory(input.spaceId)
-  const next = validProjectSlug(input.slug)
-    ? deleteKnowledgePageTreeAt(directory, input.slug, undefined, input)
-    : deleteKnowledgePageAt(directory, input.slug, undefined, input)
+  // Subpages live under their parent's slug, so deleting any page deletes its subtree, as the UI promises.
+  const next = deleteKnowledgePageTreeAt(directory, input.slug, undefined, input)
+  unpinDeletedPages(input.spaceId, input.slug)
   if (validProjectSlug(input.slug)) {
     writeWikiProjectAssignments(
       readWikiProjectAssignments().filter(

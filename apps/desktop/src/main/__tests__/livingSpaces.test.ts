@@ -63,7 +63,8 @@ it('source deduplication, precise concurrent writes, contributions, access and r
     }
     const updated = await handle(patch)
     assert(updated.ok)
-    assert.deepEqual(await handle(patch), { id: 'patch', ok: false, error: 'wiki-page-conflict' })
+    const stale = await handle(patch)
+    assert(!stale.ok && stale.error.startsWith('wiki-page-conflict: Nothing was saved.'))
     const history = getKnowledgePageHistoryAt(directory, first.slug)
     assert.equal(history.revisions[0].sourceId, 'client:claude')
     assert.equal(history.revisions[0].parentRevisionId, first.revision)
@@ -95,16 +96,14 @@ it('source deduplication, precise concurrent writes, contributions, access and r
       )
     )
     assert.equal(concurrent.filter((result) => result.ok).length, 1)
-    assert(concurrent.some((result) => !result.ok && result.error === 'wiki-page-conflict'))
+    assert(concurrent.some((result) => !result.ok && result.error.startsWith('wiki-page-conflict')))
 
-    assert.deepEqual(
-      await handle({
-        ...patch,
-        expectedRevision: listKnowledgePagesAt(directory).find((page) => page.slug === first.slug)?.revision,
-        before: 'absent',
-      }),
-      { id: 'patch', ok: false, error: 'patch-target-not-unique' }
-    )
+    const missing = await handle({
+      ...patch,
+      expectedRevision: listKnowledgePagesAt(directory).find((page) => page.slug === first.slug)?.revision,
+      before: 'absent',
+    })
+    assert(!missing.ok && missing.error.startsWith('patch-target-not-found'))
   } finally {
     closeWikiHistoryStore()
     rmSync(profile, { recursive: true, force: true })

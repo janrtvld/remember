@@ -316,3 +316,60 @@ body:has(.permission-guide-root) {
     animation: none;
   }
 }
+
+/* Checklists: the editor's task list and the read-only GFM rendering share one look. Utilities so they win over prose. */
+@layer utilities {
+  .prose :is(ul[data-type="taskList"], ul.contains-task-list) {
+    @apply list-none pl-0;
+  }
+  .prose :is(ul[data-type="taskList"] > li, li.task-list-item) {
+    @apply flex items-start gap-2 pl-0;
+  }
+  .prose ul[data-type="taskList"] > li > label {
+    @apply mt-[0.3125rem] flex shrink-0;
+  }
+  .prose ul[data-type="taskList"] > li > div {
+    @apply min-w-0 flex-1;
+  }
+  .prose ul[data-type="taskList"] > li[data-checked="true"] > div {
+    @apply text-slate-500 line-through;
+  }
+  .prose :is(ul[data-type="taskList"] input, li.task-list-item input) {
+    @apply m-0 size-3.5 accent-slate-700;
+  }
+  .prose li.task-list-item input {
+    @apply mt-[0.3125rem];
+  }
+}
+
+/* Callouts and collapsible sections, shared by the editor and read-only Markdown. */
+@layer utilities {
+  .prose .wiki-callout {
+    @apply my-4 rounded-md border-l-2 bg-slate-50 py-2 pr-3 pl-3;
+    border-left-color: oklch(var(--info-500));
+  }
+  .prose .wiki-callout > :first-child {
+    @apply mt-0;
+  }
+  .prose .wiki-callout[data-callout="tip"] {
+    border-left-color: oklch(var(--success-500));
+  }
+  .prose .wiki-callout[data-callout="important"] {
+    border-left-color: oklch(var(--blue-700));
+  }
+  .prose .wiki-callout[data-callout="warning"] {
+    border-left-color: oklch(var(--warning-500));
+  }
+  .prose .wiki-callout[data-callout="caution"] {
+    border-left-color: oklch(var(--danger-500));
+  }
+  .prose :is(.wiki-collapsible, details.wiki-collapsible) {
+    @apply my-3;
+  }
+  .prose details.wiki-collapsible > summary {
+    @apply cursor-pointer font-medium text-slate-900;
+  }
+  .prose details.wiki-collapsible > :not(summary) {
+    @apply pl-5;
+  }
+}

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { WikiPage } from '@remember/shared'
-import { wikiAncestors, wikiCategoryCount, wikiDirectChildren, wikiParentSlug, wikiRootPages } from './wikiHierarchy'
+import {
+  wikiAncestors,
+  wikiCategoryCount,
+  wikiDirectChildren,
+  wikiPageTree,
+  wikiParentSlug,
+  wikiRootPages,
+} from './wikiHierarchy'
 
 function page(slug: string, title: string, updatedAt: number) {
   return { slug, title, updatedAt, content: '', excerpt: '', sourceCount: 1 } satisfies WikiPage
@@ -36,6 +43,19 @@ describe('Wiki page hierarchy', () => {
     assert.deepEqual(
       wikiAncestors(pages[2] as WikiPage, pages).map((candidate) => candidate.title),
       ['Remember', 'Wiki']
+    )
+  })
+
+  it('lists a page tree depth-first with depths, for the breadcrumb page menu', () => {
+    const tree = wikiPageTree([...pages, page('projects/remember/api', 'API', 50)], pages[0])
+    assert.deepEqual(
+      tree.map(({ page: item, depth }) => [item.slug, depth]),
+      [
+        ['projects/remember', 0],
+        ['projects/remember/api', 1],
+        ['projects/remember/wiki', 1],
+        ['projects/remember/wiki/navigation', 2],
+      ]
     )
   })
 })

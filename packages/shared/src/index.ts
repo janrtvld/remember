@@ -1331,6 +1331,8 @@ export interface WikiPage {
   updatedAt: number
   sourceCount: number
   revision?: string
+  /** Who wrote the current revision; `sourceId` names the agent for external edits (`client:claude`). */
+  updatedBy?: { actor: WikiRevisionActor; sourceId: string | null }
 }
 
 export const PERSONAL_WIKI_SPACE_ID = 'personal'
@@ -1367,7 +1369,11 @@ export interface WikiSpace {
   icon: WikiSpaceIcon
   color: WikiSpaceColor
   maintenanceMode: WikiMaintenanceMode
+  /** Pages shown as cards at the top of the Space home, in order. */
+  pinnedSlugs?: string[]
 }
+
+export const MAX_PINNED_WIKI_PAGES = 12
 
 export type KnowledgeSuggestionStatus = 'pending' | 'applied' | 'dismissed' | 'superseded'
 
@@ -1461,6 +1467,23 @@ export interface WikiProjectAssignment {
   createdAt: number
 }
 
+/** Categories new pages and moved pages may be placed in; older categories stay readable. */
+export const WIKI_PAGE_CATEGORIES = ['projects', 'decisions', 'research', 'people', 'processes', 'concepts'] as const
+
+/** Moves a page and its subpages under a parent page or to the top of a category, optionally into another Space. */
+export interface MoveWikiPageInput {
+  spaceId: string
+  slug: string
+  destinationSpaceId?: string
+  parentSlug?: string
+  category?: string
+}
+
+export interface MoveWikiPageResult {
+  spaceId: string
+  slug: string
+}
+
 export interface MoveWikiProjectInput {
   projectSlug: string
   sourceSpaceId: string
@@ -1532,6 +1555,7 @@ export interface UpdateWikiSpaceInput {
   icon?: WikiSpaceIcon
   color?: WikiSpaceColor
   maintenanceMode?: WikiMaintenanceMode
+  pinnedSlugs?: string[]
 }
 
 export interface WikiPageHistoryInput {
@@ -1867,6 +1891,7 @@ export interface RememberBridge {
   restoreWikiPageRevision: (input: RestoreWikiPageRevisionInput) => Promise<WikiPage[]>
   undoWikiLearning: (input: RestoreWikiPageRevisionInput) => Promise<WikiPage[]>
   moveWikiProject: (input: MoveWikiProjectInput) => Promise<WikiOverview>
+  moveWikiPage: (input: MoveWikiPageInput) => Promise<MoveWikiPageResult>
   applyKnowledgeSuggestion: (input: KnowledgeSuggestionActionInput) => Promise<WikiOverview>
   dismissKnowledgeSuggestion: (input: KnowledgeSuggestionActionInput) => Promise<WikiOverview>
   getCliSetupStatus: () => Promise<CliSetupStatus>
@@ -2009,6 +2034,7 @@ export const CHANNELS = {
   restoreWikiPageRevision: 'remember:wiki:page:restore',
   undoWikiLearning: 'remember:wiki:page:undo-learning',
   moveWikiProject: 'remember:wiki:project:move',
+  moveWikiPage: 'remember:wiki:page:move',
   applyKnowledgeSuggestion: 'remember:wiki:suggestion:apply',
   dismissKnowledgeSuggestion: 'remember:wiki:suggestion:dismiss',
   cliGetSetupStatus: 'remember:cli:get-setup-status',

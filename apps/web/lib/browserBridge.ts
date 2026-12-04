@@ -452,34 +452,47 @@ function defaultWikiPages(): Record<string, WikiPage[]> {
         slug: 'projects/remember',
         title: 'Remember',
         content:
-          '# Remember\n\nA local-first context layer for the workday.\n\n## Current direction\n\nUse the real renderer in the browser for routine visual QA.',
+          'A local-first context layer for the workday.\n\n## Current direction\n\nUse the real renderer in the browser for routine visual QA.\n\n## Principles\n\n- Keep work on the Mac.\n- Preserve every human edit.\n\n## Open questions\n\nHow should Spaces feel next to Linear projects?',
         excerpt: 'A local-first context layer for the workday.',
         updatedAt: now - 22 * 60 * 1_000,
         sourceCount: 12,
+        updatedBy: { actor: 'remember', sourceId: null },
+      },
+      {
+        slug: 'projects/remember/launch-plan',
+        title: 'Launch plan',
+        content:
+          '## Goal\n\nShip Spaces with agent writes.\n\n## Checklist\n\n- [x] Agent save tool\n- [ ] Space home\n\n## Risks\n\nAgents overwriting human edits.',
+        excerpt: 'Ship Spaces with agent writes.',
+        updatedAt: now - 5 * 60 * 1_000,
+        sourceCount: 0,
+        updatedBy: { actor: 'external', sourceId: 'client:claude' },
       },
       {
         slug: 'processes/browser-ui-testing',
         title: 'Browser UI testing',
         content:
-          '# Browser UI testing\n\nRun `pnpm dev`, open `http://localhost:3000`, and test the affected interface states.\n\nNative integration remains a separate focused check.',
+          'Run `pnpm dev`, open `http://localhost:3000`, and test the affected interface states.\n\nNative integration remains a separate focused check.',
         excerpt: 'Routine renderer QA without an Electron window.',
         updatedAt: now - 8 * 60 * 1_000,
         sourceCount: 3,
+        updatedBy: { actor: 'user', sourceId: 'editor' },
       },
       {
         slug: 'decisions/local-first-boundary',
         title: 'Local-first boundary',
-        content: '# Local-first boundary\n\nPrivate work context stays on the device and remains permissioned.',
+        content: 'Private work context stays on the device and remains permissioned.',
         excerpt: 'Private work context stays on the device.',
         updatedAt: now - 3 * 24 * 60 * 60 * 1_000,
         sourceCount: 5,
+        updatedBy: { actor: 'remember', sourceId: null },
       },
     ],
     woub: [
       {
         slug: 'projects/mobile-release',
         title: 'Mobile release',
-        content: '# Mobile release\n\nKeep the release scope narrow and verify the configured workflow.',
+        content: 'Keep the release scope narrow and verify the configured workflow.',
         excerpt: 'Local release context for Woub.',
         updatedAt: now - 2 * 60 * 60 * 1_000,
         sourceCount: 4,
@@ -500,6 +513,7 @@ function defaultWikiOverview(): WikiOverview {
         icon: 'lock',
         color: 'slate',
         maintenanceMode: 'auto',
+        pinnedSlugs: ['projects/remember', 'decisions/local-first-boundary'],
       },
     ],
     suggestions: [0, -1, -3].flatMap((dayOffset) => [
@@ -1276,9 +1290,9 @@ export function createBrowserBridge(): RememberBridge {
           id: headId,
           parentRevisionId: earlierId,
           createdAt: page.updatedAt,
-          actor: 'remember',
+          actor: page.updatedBy?.actor ?? 'remember',
           operation: 'updated',
-          sourceId: 'daily-review://browser',
+          sourceId: page.updatedBy?.sourceId ?? 'daily-review://browser',
           summary: 'Remember werkte de huidige stand bij.',
           evidence: [
             {
@@ -2613,6 +2627,9 @@ Beoordeel de taak met echte projectcontext en leg de uitgevoerde controles en ev
             updatedAt,
             sourceCount: 0,
             revision: `browser-revision-${updatedAt}`,
+            updatedBy: input.contribution
+              ? { actor: 'external', sourceId: `client:${input.contribution.client}` }
+              : { actor: 'user', sourceId: 'editor' },
           },
         ],
       }
@@ -2639,6 +2656,9 @@ Beoordeel de taak met echte projectcontext en leg de uitgevoerde controles en ev
                   .slice(0, 160),
                 updatedAt,
                 revision: `browser-revision-${updatedAt}`,
+                updatedBy: input.contribution
+                  ? { actor: 'external' as const, sourceId: `client:${input.contribution.client}` }
+                  : { actor: 'user' as const, sourceId: 'editor' },
               }
             : page
         ),
@@ -2655,10 +2675,10 @@ Beoordeel de taak met echte projectcontext en leg de uitgevoerde controles en ev
               id: revisionId,
               parentRevisionId: history.headRevisionId,
               createdAt: saved.updatedAt,
-              actor: 'user',
+              actor: input.contribution ? 'external' : 'user',
               operation: 'updated',
-              sourceId: 'editor',
-              summary: null,
+              sourceId: input.contribution ? `client:${input.contribution.client}` : 'editor',
+              summary: input.contribution?.summary ?? null,
               title: saved.title,
               content: saved.content,
               contentHash: revisionId,
@@ -2667,6 +2687,8 @@ Beoordeel de taak met echte projectcontext en leg de uitgevoerde controles en ev
           ],
         })
       }
+      // Agents save from outside the window; the native app announces such changes the same way.
+      if (input.contribution) emitMemoryChanged()
       return wikiPages[input.spaceId]
     },
     deleteWikiPage: async (input) => {
@@ -2790,6 +2812,59 @@ Beoordeel de taak met echte projectcontext en leg de uitgevoerde controles en ev
         ],
       })
       return wikiPages[input.spaceId] ?? []
+    },
+    moveWikiPage: async (input) => {
+      requireWikiSpace(input.spaceId)
+      const destinationSpaceId = input.destinationSpaceId ?? input.spaceId
+      requireWikiSpace(destinationSpaceId)
+      const target = input.parentSlug ?? input.category
+      if (!target || (input.parentSlug && input.category)) throw new Error('invalid-wiki-page-move')
+      const source = wikiPages[input.spaceId] ?? []
+      const subtree = source.filter((page) => page.slug === input.slug || page.slug.startsWith(`${input.slug}/`))
+      if (!subtree.some((page) => page.slug === input.slug)) throw new Error('wiki-page-not-found')
+      if (destinationSpaceId === input.spaceId && (target === input.slug || target.startsWith(`${input.slug}/`)))
+        throw new Error('wiki-move-into-itself')
+      const destination = destinationSpaceId === input.spaceId ? source : (wikiPages[destinationSpaceId] ?? [])
+      if (input.parentSlug && !destination.some((page) => page.slug === input.parentSlug))
+        throw new Error('wiki-parent-not-found')
+      const leaf = input.slug.split('/').at(-1) ?? input.slug
+      let root = `${target}/${leaf}`
+      for (let suffix = 2; destination.some((page) => page.slug === root); suffix += 1)
+        root = `${target}/${leaf}-${suffix}`
+      const remap = (slug: string) => root + slug.slice(input.slug.length)
+      const moved = subtree.map((page) => ({ ...page, slug: remap(page.slug) }))
+      for (const page of subtree) {
+        const history = wikiHistories.get(historyKey(input.spaceId, page.slug))
+        if (!history) continue
+        wikiHistories.delete(historyKey(input.spaceId, page.slug))
+        wikiHistories.set(historyKey(destinationSpaceId, remap(page.slug)), {
+          ...history,
+          spaceId: destinationSpaceId,
+          slug: remap(page.slug),
+        })
+      }
+      const remaining = source.filter((page) => !subtree.includes(page))
+      wikiPages =
+        destinationSpaceId === input.spaceId
+          ? { ...wikiPages, [input.spaceId]: [...remaining, ...moved] }
+          : { ...wikiPages, [input.spaceId]: remaining, [destinationSpaceId]: [...destination, ...moved] }
+      wikiOverview = {
+        ...wikiOverview,
+        spaces: wikiOverview.spaces.map((space) =>
+          space.id === input.spaceId && space.pinnedSlugs
+            ? {
+                ...space,
+                pinnedSlugs:
+                  destinationSpaceId === input.spaceId
+                    ? space.pinnedSlugs.map((pin) =>
+                        pin === input.slug || pin.startsWith(`${input.slug}/`) ? remap(pin) : pin
+                      )
+                    : space.pinnedSlugs.filter((pin) => pin !== input.slug && !pin.startsWith(`${input.slug}/`)),
+              }
+            : space
+        ),
+      }
+      return { spaceId: destinationSpaceId, slug: root }
     },
     moveWikiProject: async (input) => {
       requireWikiSpace(input.sourceSpaceId)

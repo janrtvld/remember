@@ -17,6 +17,8 @@ import type {
   DeleteWikiPageInput,
   KnowledgeSuggestionActionInput,
   LocalSettings,
+  MoveWikiPageInput,
+  MoveWikiPageResult,
   MoveWikiProjectInput,
   RememberBridge,
   RemoveLocalWikiSpaceInput,
@@ -76,6 +78,7 @@ type LocalBridgeContextValue = {
   getWikiPageHistory: (input: WikiPageHistoryInput) => Promise<WikiPageHistory>
   restoreWikiPageRevision: (input: RestoreWikiPageRevisionInput) => Promise<WikiPage[]>
   moveWikiProject: (input: MoveWikiProjectInput) => Promise<WikiOverview>
+  moveWikiPage: (input: MoveWikiPageInput) => Promise<MoveWikiPageResult>
   applyKnowledgeSuggestion: (input: KnowledgeSuggestionActionInput) => Promise<WikiOverview>
   dismissKnowledgeSuggestion: (input: KnowledgeSuggestionActionInput) => Promise<WikiOverview>
 }
@@ -611,6 +614,23 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
     [acceptWikiOverview, acceptWikiPages, requireBridge]
   )
 
+  const moveWikiPage = useCallback(
+    async (input: MoveWikiPageInput) => {
+      const currentBridge = requireBridge()
+      const wikiRevision = wikiCacheAccessRef.current.revision()
+      const result = await currentBridge.moveWikiPage(input)
+      const spaceIds = [...new Set([input.spaceId, result.spaceId])]
+      const [overview, ...pages] = await Promise.all([
+        currentBridge.getWikiOverview(),
+        ...spaceIds.map((spaceId) => currentBridge.listWikiPages(spaceId)),
+      ])
+      acceptWikiOverview(overview, wikiRevision)
+      for (const [index, spaceId] of spaceIds.entries()) acceptWikiPages(spaceId, pages[index] ?? [], wikiRevision)
+      return result
+    },
+    [acceptWikiOverview, acceptWikiPages, requireBridge]
+  )
+
   const applyKnowledgeSuggestion = useCallback(
     async (input: KnowledgeSuggestionActionInput) => {
       const currentBridge = requireBridge()
@@ -748,6 +768,7 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
         getWikiPageHistory,
         restoreWikiPageRevision,
         moveWikiProject,
+        moveWikiPage,
         applyKnowledgeSuggestion,
         dismissKnowledgeSuggestion,
       }}
