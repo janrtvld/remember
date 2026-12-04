@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -33,13 +34,16 @@ import {
   getWikiPageHead,
   getWikiPageHistory,
   getWikiPageRevision,
+  hasWikiPageRecord,
   initializeWikiHistoryStore,
   moveWikiPageHistories,
   reconcilePendingWikiPageRevision,
   recordWikiPageRevision,
+  renameWikiPages,
 } from '../wikiHistoryStore'
 import { mergeWikiDocuments } from '../wikiMerge'
 import { orderWikiProjectPagesForDeletion } from '../wikiProjectRouting'
+import { rewriteWikiLinks } from './wikiLinkRewrite'
 import { reconcileWikiPageUpdates, type WikiReconcileNote } from './wikiReconcile'
 import { comparableWikiContent } from './wikiSuggestionPolicy'
 
@@ -252,6 +256,7 @@ function readKnowledgePageAt(directory: string, path: string): DailyReviewWikiPa
       updatedAt: statSync(path).mtimeMs,
       sourceCount: rememberSourceIds(content).length,
       revision: history?.headRevisionId ?? undefined,
+      ...(history?.headActor ? { updatedBy: { actor: history.headActor, sourceId: history.headSourceId } } : {}),
     }
   } catch (error) {
     console.warn(`[daily-review] Could not read wiki page ${path}`, error)
@@ -539,6 +544,101 @@ export function moveKnowledgePageTreeAt(
   writeIndex(sourceDirectory)
   writeIndex(destinationDirectory)
   return listKnowledgePagesAt(destinationDirectory)
+}
+
+/** Removes folders a move left empty, deepest first; anything else (attachments, notes) stays where it was. */
+function removeEmptyDirectories(directory: string) {
+  if (!existsSync(directory) || !statSync(directory).isDirectory()) return
+  for (const entry of readdirSync(directory, { withFileTypes: true }))
+    if (entry.isDirectory()) removeEmptyDirectories(join(directory, entry.name))
+  if (readdirSync(directory).length === 0) rmdirSync(directory)
+}
+
+/**
+ * Moves a page and its subpages under `target`: a category (`decisions`) or a parent page (`projects/app`), in
+ * the same or another Space directory. Slugs are re-keyed in history so revisions follow the page, links that
+ * pointed at the old slugs are rewritten, and a failed file move is rolled back before history changes.
+ */
+export function moveKnowledgePageAt(
+  sourceDirectory: string,
+  destinationDirectory: string,
+  slugValue: string,
+  targetValue: string
+) {
+  const slug = safeSlug(slugValue)
+  const target = safeSlug(targetValue)
+  if (slug === 'index' || slug === 'log') throw new Error('protected-wiki-page')
+  const sameSpace = sourceDirectory === destinationDirectory
+  const sourceSpaceId = historySpaceId(sourceDirectory)
+  const destinationSpaceId = historySpaceId(destinationDirectory)
+  if (sameSpace && (target === slug || target.startsWith(`${slug}/`))) throw new Error('wiki-move-into-itself')
+  if (target.includes('/') && !existsSync(pagePath(destinationDirectory, target)))
+    throw new Error('wiki-parent-not-found')
+  const paths = markdownFiles(sourceDirectory).filter((path) => {
+    const candidate = pageSlug(sourceDirectory, path)
+    return candidate === slug || candidate.startsWith(`${slug}/`)
+  })
+  if (!paths.some((path) => pageSlug(sourceDirectory, path) === slug)) throw new Error('wiki-page-not-found')
+  const currentParent = slug.split('/').slice(0, -1).join('/')
+  if (sameSpace && currentParent === target) return { slug, pages: listKnowledgePagesAt(destinationDirectory) }
+
+  const pages = paths.map((path) => pageSlug(sourceDirectory, path))
+  const leaf = slug.split('/').at(-1) ?? slug
+  const occupied = (candidate: string) =>
+    existsSync(pagePath(destinationDirectory, candidate)) || hasWikiPageRecord(destinationSpaceId, candidate)
+  let root = `${target}/${leaf}`
+  for (let suffix = 2; pages.some((page) => occupied(root + page.slice(slug.length))); suffix += 1)
+    root = `${target}/${leaf}-${suffix}`
+  const moves = pages.map((page) => ({ from: page, to: root + page.slice(slug.length) }))
+
+  for (const { from } of moves)
+    recordCurrentPage(sourceDirectory, from, readFileSync(pagePath(sourceDirectory, from), 'utf8'))
+  const renamed: Array<{ from: string; to: string }> = []
+  try {
+    for (const move of moves) {
+      const destination = pagePath(destinationDirectory, move.to)
+      mkdirSync(dirname(destination), { recursive: true })
+      renameSync(pagePath(sourceDirectory, move.from), destination)
+      renamed.push({ from: pagePath(sourceDirectory, move.from), to: destination })
+    }
+    renameWikiPages(sourceSpaceId, destinationSpaceId, moves)
+  } catch (error) {
+    for (const file of renamed.reverse()) {
+      mkdirSync(dirname(file.from), { recursive: true })
+      renameSync(file.to, file.from)
+    }
+    throw error
+  }
+  removeEmptyDirectories(join(sourceDirectory, slug))
+
+  const moved = new Map(moves.map(({ from, to }) => [from, to]))
+  const movedTargets = new Set(moved.values())
+  const relink = (directory: string, spaceId: string) => {
+    for (const path of markdownFiles(directory)) {
+      const pageSlugValue = pageSlug(directory, path)
+      if (pageSlugValue === 'index' || pageSlugValue === 'log') continue
+      const current = readFileSync(path, 'utf8')
+      const body = pageBody(current)
+      const isMovedPage = spaceId === destinationSpaceId && movedTargets.has(pageSlugValue)
+      const next = rewriteWikiLinks(body, moved, {
+        linksResolvedIn: isMovedPage ? sourceSpaceId : spaceId,
+        pageSpaceId: spaceId,
+        sourceSpaceId,
+        destinationSpaceId,
+      })
+      if (next === body) continue
+      writePageWithHistory(directory, pageSlugValue, pageTitle(current, pageSlugValue), next, {
+        actor: 'system',
+        sourceId: 'wiki-move',
+        summary: 'Updated links to a moved page.',
+      })
+    }
+  }
+  relink(destinationDirectory, destinationSpaceId)
+  if (!sameSpace) relink(sourceDirectory, sourceSpaceId)
+  writeIndex(destinationDirectory)
+  if (!sameSpace) writeIndex(sourceDirectory)
+  return { slug: root, pages: listKnowledgePagesAt(destinationDirectory) }
 }
 
 function assertKnowledgePageDeletion(directory: string, slug: string, guard: WikiDeleteGuard) {

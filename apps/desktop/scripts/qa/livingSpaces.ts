@@ -533,12 +533,104 @@ async function verifySpaceSubpagesQa({ target, runDirectory, checks, page }: Spa
   await (await visibleEditor(target)).getByText(childContent, { exact: true }).waitFor()
   await spaceLink.click()
   await target.getByRole('heading', { name: 'Categories', exact: true }).waitFor()
-  await target.getByRole('heading', { name: 'Recent', exact: true }).waitFor()
+  await target.getByRole('heading', { name: 'Recently updated', exact: true }).waitFor()
   await target.getByRole('main').locator(`a[href="/wiki/category/?space=personal&category=${category}"]`).waitFor()
   assert.equal(await target.getByRole('button', { name: 'Record conversation', exact: true }).count(), 0)
   await target.screenshot({ path: join(runDirectory, 'restored-space-overview.png') })
   checks.push(
     'The restored Space overview exposes categories and recent pages; a child page survives category and breadcrumb navigation, stays visible, and retains 44px touch targets'
+  )
+}
+
+/** Drives `remember_wiki_save` through the compiled stdio MCP server, as Claude would, and checks the native UI. */
+async function agentSaveQa(options: {
+  target: Page
+  cli: string
+  env: NodeJS.ProcessEnv
+  parent: WikiPage
+  runDirectory: string
+  checks: string[]
+}) {
+  const call = (name: string, args: object) => {
+    const run = spawnSync(options.cli, ['mcp'], {
+      env: options.env,
+      encoding: 'utf8',
+      timeout: 20_000,
+      input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })}\n`,
+    })
+    assert.equal(run.status, 0, run.stderr)
+    const { result } = JSON.parse(run.stdout.trim())
+    return { text: result.content[0].text as string, isError: Boolean(result.isError) }
+  }
+  const json = (response: { text: string; isError: boolean }) => {
+    assert(!response.isError, response.text)
+    return JSON.parse(response.text)
+  }
+
+  const created = json(
+    call('remember_wiki_save', {
+      title: 'Agent notes',
+      parent: options.parent.slug,
+      content: '## Findings\n\n- The provider accepted the push.\n- Targeting is unverified.',
+      summary: 'Started agent notes',
+    })
+  )
+  assert.equal(created.status, 'created')
+  assert.equal(created.page.slug, `${options.parent.slug}/agent-notes`)
+  const patched = json(
+    call('remember_wiki_save', {
+      slug: created.page.slug,
+      expectedRevision: created.page.revision,
+      summary: 'Confirmed targeting',
+      patch: [
+        { op: 'replace', old_string: 'Targeting is unverified.', new_string: 'Targeting matched the test device.' },
+        { op: 'append', text: '\n\n## Next step\n\nCompare the delivery receipt.' },
+      ],
+    })
+  )
+  assert.equal(patched.status, 'updated')
+  const stale = call('remember_wiki_save', {
+    slug: created.page.slug,
+    expectedRevision: created.page.revision,
+    content: 'Rewritten from a stale copy.',
+  })
+  assert(stale.isError && /wiki-page-conflict: Nothing was saved/.test(stale.text), stale.text)
+  const ambiguous = call('remember_wiki_save', {
+    slug: created.page.slug,
+    expectedRevision: patched.page.revision,
+    patch: [{ op: 'replace', old_string: '- ', new_string: '* ' }],
+  })
+  assert(ambiguous.isError && /patch-target-not-unique: .*matches 2 places/.test(ambiguous.text), ambiguous.text)
+  const pages = await options.target.evaluate(() => window.remember.listWikiPages('personal'))
+  assert.equal(pages.find((page) => page.slug === created.page.slug)?.revision, patched.page.revision)
+  const moved = json(
+    call('remember_wiki_save', {
+      slug: created.page.slug,
+      expectedRevision: patched.page.revision,
+      category: 'research',
+    })
+  )
+  assert.equal(moved.status, 'moved')
+  assert.equal(moved.page.slug, 'research/agent-notes')
+  const relocated = await options.target.evaluate(() => window.remember.listWikiPages('personal'))
+  assert(!relocated.some((page) => page.slug === created.page.slug), 'The old slug must be gone after a move')
+  created.page.slug = moved.page.slug
+
+  await options.target.goto(
+    `${await options.target.evaluate(() => location.origin)}/wiki/page/?space=personal&slug=${encodeURIComponent(created.page.slug)}`
+  )
+  const editor = await visibleEditor(options.target)
+  await editor.getByText('Targeting matched the test device.', { exact: true }).waitFor()
+  await editor.getByText('Compare the delivery receipt.', { exact: true }).waitFor()
+  await options.target.getByRole('button', { name: 'More options for Agent notes', exact: true }).click()
+  await options.target.getByRole('menuitem', { name: 'Page history', exact: true }).click()
+  const history = options.target.getByRole('dialog', { name: 'Contributions', exact: true })
+  await history.getByText('Claude edited', { exact: true }).first().waitFor()
+  await history.getByText('Confirmed targeting', { exact: true }).waitFor()
+  await options.target.screenshot({ path: join(options.runDirectory, 'agent-save-history.png') })
+  await options.target.keyboard.press('Escape')
+  options.checks.push(
+    'The stdio MCP save tool creates a child page, applies an atomic patch, refuses stale and ambiguous edits without writing, moves the page to another category, and the native page and history show Claude’s edit'
   )
 }
 
@@ -664,6 +756,7 @@ export async function livingSpacesQa(options: {
   options.checks.push(
     'Document, revision lineage, client attribution and human contribution survive an Electron restart'
   )
+  await agentSaveQa({ ...options, target, cli, env, parent: resumed })
 
   const localSpaces: Array<WikiSpace & { page: WikiPage }> = []
   for (const name of ['Native local memory', 'Native second memory']) {

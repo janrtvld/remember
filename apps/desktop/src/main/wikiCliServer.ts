@@ -17,6 +17,7 @@ import {
   getWikiOverview,
   getWikiPageHistoryForSpace,
   listWikiPages,
+  moveWikiPage,
   proposeWikiPageChange,
   saveWikiPage,
 } from './wikiSpaceStore'
@@ -37,6 +38,7 @@ const handleRequest = createWikiCliRequestHandler({
   savePage: saveWikiPage,
   deletePage: (spaceId, slug) => deleteWikiPage({ spaceId, slug }),
   proposePage: proposeWikiPageChange,
+  movePage: moveWikiPage,
   readBrief: async () => ({ guidance: USER_BRIEF_GUIDANCE, ...(await readUserBrief(getEvidenceStore())) }),
 })
 

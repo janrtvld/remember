@@ -108,6 +108,7 @@ import {
   getWikiOverview,
   getWikiPageHistoryForSpace,
   listWikiPages,
+  moveWikiPage,
   moveWikiProject,
   removeLocalWikiSpace,
   reorderWikiSpaces,
@@ -4697,6 +4698,7 @@ export function registerDailyReviewIpc({
     return pages
   })
   ipcMain.handle(CHANNELS.moveWikiProject, (_event, input) => moveWikiProject(input, sessions))
+  ipcMain.handle(CHANNELS.moveWikiPage, (_event, input) => moveWikiPage(input))
   ipcMain.handle(CHANNELS.applyKnowledgeSuggestion, async (_event, input) => {
     const overview = await applyKnowledgeSuggestion(input, sessions)
     emitMemoryChanged()

@@ -1,8 +1,21 @@
 import { createHash } from 'node:crypto'
-import type { CreateWikiPageInput, SaveWikiPageInput, WikiPage, WikiPageHistory, WikiSpace } from '@remember/shared'
+import {
+  type CreateWikiPageInput,
+  type MoveWikiPageInput,
+  type MoveWikiPageResult,
+  type SaveWikiPageInput,
+  WIKI_PAGE_CATEGORIES,
+  type WikiPage,
+  type WikiPageHistory,
+  type WikiSpace,
+} from '@remember/shared'
 import type { AgentContextRequest } from './agentContextService'
+import { applyWikiPatch, parseWikiPatch, WikiAgentError, type WikiPatchOperation } from './wikiPatch'
 
 const MAX_WIKI_CONTENT_LENGTH = 500_000
+export const WIKI_AGENT_CATEGORIES = WIKI_PAGE_CATEGORIES
+/** `documents` predates the category set; existing CLI writes may still create pages there. */
+const CREATABLE_CATEGORIES: readonly string[] = [...WIKI_AGENT_CATEGORIES, 'documents']
 
 export type WikiCliRequest =
   | ({ id: string; action: 'agent.context' } & AgentContextRequest)
@@ -31,6 +44,20 @@ export type WikiCliRequest =
       client: string
       summary: string
     }
+  | {
+      id: string
+      action: 'wiki.save'
+      spaceId: string
+      slug?: string
+      title?: string
+      content?: string
+      patch?: WikiPatchOperation[]
+      expectedRevision?: string
+      category?: string
+      parentSlug?: string
+      client: string
+      summary?: string
+    }
   | { id: string; action: 'wiki.list'; spaceId: string }
   | { id: string; action: 'wiki.search'; spaceId: string; query: string; limit?: number }
   | { id: string; action: 'wiki.read'; spaceId: string; slug: string }
@@ -44,6 +71,7 @@ export type WikiCliRequest =
       expectedRevision?: string
       category?: string
       parentSlug?: string
+      client?: string
     }
 
 export type WikiCliResponse = { id: string; ok: true; result: unknown } | { id: string; ok: false; error: string }
@@ -56,6 +84,8 @@ export interface WikiCliDependencies {
   savePage: (input: SaveWikiPageInput) => Promise<WikiPage[]>
   deletePage: (spaceId: string, slug: string) => Promise<WikiPage[]>
   proposePage: (request: Extract<WikiCliRequest, { action: 'wiki.write' }>) => Promise<unknown>
+  /** Moves a page and its subpages; absent where the caller may not move pages. */
+  movePage?: (input: MoveWikiPageInput) => Promise<MoveWikiPageResult>
   /** Only the local agent socket serves the person's brief; scoped memory tools leave this out. */
   readBrief?: () => Promise<unknown>
 }
@@ -124,6 +154,37 @@ export function parseWikiCliRequest(value: unknown): WikiCliRequest {
       client: requiredString(input.client, 'client-required'),
       summary: requiredString(input.summary, 'summary-required'),
     }
+  if (action === 'wiki.save') {
+    if (input.content != null && input.patch != null)
+      throw new WikiAgentError('invalid-save', 'Nothing was saved. Send either `content` or `patch`, not both.')
+    const content = input.content == null ? undefined : typeof input.content === 'string' ? input.content : null
+    if (content === null)
+      throw new WikiAgentError('invalid-save', 'Nothing was saved. `content` must be Markdown text.')
+    if (content && content.length > MAX_WIKI_CONTENT_LENGTH) throw new Error('wiki-content-too-large')
+    const slug = optionalString(input.slug, 'invalid-wiki-slug')
+    const expectedRevision = optionalString(input.expectedRevision, 'invalid-wiki-revision')
+    const summary = optionalString(input.summary, 'invalid-summary')
+    return {
+      id,
+      action,
+      spaceId,
+      ...(slug ? { slug } : {}),
+      ...(optionalString(input.title, 'invalid-wiki-title')
+        ? { title: optionalString(input.title, 'invalid-wiki-title') }
+        : {}),
+      ...(content !== undefined ? { content } : {}),
+      ...(input.patch != null ? { patch: parseWikiPatch(input.patch) } : {}),
+      ...(expectedRevision ? { expectedRevision } : {}),
+      ...(optionalString(input.category, 'invalid-wiki-category')
+        ? { category: optionalString(input.category, 'invalid-wiki-category') }
+        : {}),
+      ...(optionalString(input.parentSlug, 'invalid-wiki-parent')
+        ? { parentSlug: optionalString(input.parentSlug, 'invalid-wiki-parent') }
+        : {}),
+      client: optionalString(input.client, 'invalid-client')?.slice(0, 80) ?? 'agent',
+      ...(summary ? { summary: summary.slice(0, 300) } : {}),
+    }
+  }
   if (action === 'wiki.list') return { id, action, spaceId }
   if (action === 'wiki.search') {
     const query = requiredString(input.query, 'wiki-query-required')
@@ -151,6 +212,9 @@ export function parseWikiCliRequest(value: unknown): WikiCliRequest {
         : {}),
       category: optionalString(input.category, 'invalid-wiki-category'),
       parentSlug: optionalString(input.parentSlug, 'invalid-wiki-parent'),
+      ...(optionalString(input.client, 'invalid-client')
+        ? { client: optionalString(input.client, 'invalid-client')?.slice(0, 80) }
+        : {}),
     }
   }
   throw new Error('unknown-request-action')
@@ -169,39 +233,196 @@ async function assertSpace(dependencies: WikiCliDependencies, spaceId: string) {
   return space
 }
 
-async function writePage(
+type WikiSaveRequest = Extract<WikiCliRequest, { action: 'wiki.save' }>
+
+function conflict(page: WikiPage, expectedRevision: string) {
+  return new WikiAgentError(
+    'wiki-page-conflict',
+    `Nothing was saved. "${page.title}" changed after revision ${expectedRevision}; it is now at ${page.revision}. Read the page again, reapply your edit to the current text, and save with the new revision.`
+  )
+}
+
+/**
+ * One save verb for agents: creates a page, or updates the title and body of an existing page
+ * with full content or atomic patch edits. Updates always require the revision the agent read.
+ */
+async function saveFromAgent(
   dependencies: WikiCliDependencies,
-  request: Extract<WikiCliRequest, { action: 'wiki.write' }>
-) {
+  space: WikiSpace,
+  request: WikiSaveRequest
+): Promise<
+  { status: 'created' | 'updated' | 'unchanged' | 'moved'; page: WikiPage } | { status: 'proposed'; proposal: unknown }
+> {
   const pages = await dependencies.listPages(request.spaceId)
-  if (request.slug) {
-    const current = findPage(pages, request.slug)
-    if (current.revision !== request.expectedRevision) throw new Error('wiki-page-conflict')
-    if (!request.expectedRevision) throw new Error('wiki-revision-required')
-    const next = await dependencies.savePage({
-      spaceId: request.spaceId,
-      slug: request.slug,
-      title: request.title,
-      content: request.content,
-      expectedRevision: request.expectedRevision,
-      strictRevision: true,
-    })
-    return findPage(next, request.slug)
+  const contribution = {
+    client: request.client,
+    summary: request.summary ?? `${request.slug ? 'Edited' : 'Created'} ${request.title ?? request.slug}`,
   }
 
-  const category = request.category ?? 'documents'
-  const createdPages = await dependencies.createPage({
-    spaceId: request.spaceId,
-    category,
-    title: request.title,
-    content: request.content,
-    ...(request.parentSlug ? { parentSlug: request.parentSlug } : {}),
-  })
-  const created = createdPages.filter(
-    (page) => !['index', 'log'].includes(page.slug) && !pages.some((candidate) => candidate.slug === page.slug)
-  )
-  if (created.length !== 1) throw new Error('wiki-page-creation-unverified')
-  return created[0]
+  if (!request.slug) {
+    if (request.patch)
+      throw new WikiAgentError(
+        'invalid-save',
+        'Nothing was saved. `patch` edits an existing page; pass `slug` and `expectedRevision`, or send `content` to create.'
+      )
+    if (request.expectedRevision)
+      throw new WikiAgentError(
+        'invalid-save',
+        'Nothing was saved. `expectedRevision` is only for updates; pass the page `slug` too.'
+      )
+    if (!request.title)
+      throw new WikiAgentError('wiki-title-required', 'Nothing was saved. A new page needs a `title`.')
+    let category = request.category
+    if (request.parentSlug) {
+      const parent = pages.find((page) => page.slug === request.parentSlug)
+      if (!parent)
+        throw new WikiAgentError(
+          'wiki-parent-not-found',
+          `Nothing was saved. No page "${request.parentSlug}" exists in this Space to hold the new page.`
+        )
+      const parentCategory = parent.slug.split('/')[0]
+      if (category && category !== parentCategory)
+        throw new WikiAgentError(
+          'invalid-wiki-parent',
+          `Nothing was saved. The parent "${parent.title}" is in ${parentCategory}, not ${category}; omit \`category\` when you pass a parent.`
+        )
+      category = parentCategory
+    }
+    if (!category || (!request.parentSlug && !CREATABLE_CATEGORIES.includes(category)))
+      throw new WikiAgentError(
+        'wiki-category-required',
+        `Nothing was saved. Choose a \`category\` for the new page (${WIKI_AGENT_CATEGORIES.join(', ')}) or a \`parent\` page.`
+      )
+    const content = request.content ?? ''
+    if (space.maintenanceMode === 'suggest')
+      return {
+        status: 'proposed',
+        proposal: await dependencies.proposePage({
+          id: request.id,
+          action: 'wiki.write',
+          spaceId: request.spaceId,
+          title: request.title,
+          content,
+          category,
+          ...(request.parentSlug ? { parentSlug: request.parentSlug } : {}),
+        }),
+      }
+    const createdPages = await dependencies.createPage({
+      spaceId: request.spaceId,
+      category,
+      title: request.title,
+      content,
+      contribution,
+      ...(request.parentSlug ? { parentSlug: request.parentSlug } : {}),
+    })
+    const created = createdPages.filter(
+      (page) => !['index', 'log'].includes(page.slug) && !pages.some((candidate) => candidate.slug === page.slug)
+    )
+    if (created.length !== 1) throw new Error('wiki-page-creation-unverified')
+    return { status: 'created', page: created[0] }
+  }
+
+  let page = pages.find((candidate) => candidate.slug === request.slug)
+  if (!page)
+    throw new WikiAgentError(
+      'wiki-page-not-found',
+      `Nothing was saved. No page "${request.slug}" exists in this Space. Search or list the Space for the exact slug.`
+    )
+  if (!request.expectedRevision)
+    throw new WikiAgentError(
+      'wiki-revision-required',
+      `Nothing was saved. Pass \`expectedRevision\` (now ${page.revision}) from the copy you read, so newer edits are never overwritten.`
+    )
+  if (page.revision !== request.expectedRevision) throw conflict(page, request.expectedRevision)
+  const moving = Boolean(request.category || request.parentSlug)
+  if (!moving && request.content === undefined && !request.patch && !request.title)
+    throw new WikiAgentError(
+      'invalid-save',
+      'Nothing was saved. Send a new `title`, `content`, `patch`, `parent` or `category`.'
+    )
+  if (moving) {
+    if (request.content !== undefined)
+      throw new WikiAgentError(
+        'invalid-save',
+        'Nothing was saved. A move rewrites links in the page, so combine `parent` or `category` with `patch` or `title`, not full `content`.'
+      )
+    if (request.category && request.parentSlug)
+      throw new WikiAgentError(
+        'invalid-save',
+        'Nothing was saved. Move to either a `parent` page or a `category`, not both.'
+      )
+    if (request.category && !(WIKI_AGENT_CATEGORIES as readonly string[]).includes(request.category))
+      throw new WikiAgentError(
+        'wiki-category-required',
+        `Nothing was saved. Move to one of: ${WIKI_AGENT_CATEGORIES.join(', ')}.`
+      )
+    if (space.maintenanceMode === 'suggest')
+      throw new WikiAgentError(
+        'move-requires-auto-mode',
+        'Nothing was saved. This Space is in Suggest mode, where pages can only be moved by the person in Remember.'
+      )
+    if (!dependencies.movePage)
+      throw new WikiAgentError('move-unavailable', 'Nothing was saved. Moving pages is not available here.')
+    const moved = await dependencies
+      .movePage({
+        spaceId: request.spaceId,
+        slug: page.slug,
+        ...(request.parentSlug ? { parentSlug: request.parentSlug } : { category: request.category }),
+      })
+      .catch((error: unknown) => {
+        const code = error instanceof Error ? error.message : 'wiki-move-failed'
+        if (code === 'wiki-move-into-itself')
+          throw new WikiAgentError(
+            code,
+            'Nothing was saved. A page cannot be moved under itself or one of its subpages.'
+          )
+        if (code === 'wiki-parent-not-found')
+          throw new WikiAgentError(
+            code,
+            `Nothing was saved. No page "${request.parentSlug}" exists in this Space to hold the page.`
+          )
+        throw error
+      })
+    page = findPage(await dependencies.listPages(request.spaceId), moved.slug)
+    if (request.content === undefined && !request.patch && !request.title) return { status: 'moved', page }
+  }
+  const content = request.patch ? applyWikiPatch(page.content, request.patch) : (request.content ?? page.content)
+  if (content.length > MAX_WIKI_CONTENT_LENGTH) throw new Error('wiki-content-too-large')
+  const title = request.title ?? page.title
+  if (content.trim() === page.content.trim() && title === page.title) return { status: 'unchanged', page }
+  if (space.maintenanceMode === 'suggest')
+    return {
+      status: 'proposed',
+      proposal: await dependencies.proposePage({
+        id: request.id,
+        action: 'wiki.write',
+        spaceId: request.spaceId,
+        slug: page.slug,
+        title,
+        content,
+        expectedRevision: request.expectedRevision,
+      }),
+    }
+  try {
+    const next = await dependencies.savePage({
+      spaceId: request.spaceId,
+      slug: page.slug,
+      title,
+      content,
+      // A move may rewrite the page's own links and records that revision; patches and titles apply to the moved copy.
+      expectedRevision: page.revision ?? request.expectedRevision,
+      strictRevision: true,
+      contribution,
+    })
+    return { status: 'updated', page: findPage(next, page.slug) }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'wiki-page-conflict')
+      throw conflict(
+        findPage(await dependencies.listPages(request.spaceId), page.slug),
+        page.revision ?? request.expectedRevision
+      )
+    throw error
+  }
 }
 
 export function canonicalSource(value: string) {
@@ -305,36 +526,20 @@ export function createWikiCliRequestHandler(dependencies: WikiCliDependencies) {
         }
       }
       if (request.action === 'wiki.patch') {
-        const page = findPage(await dependencies.listPages(request.spaceId), request.slug)
-        if (page.revision !== request.expectedRevision) throw new Error('wiki-page-conflict')
-        if (!page.content.includes(request.before) || page.content.split(request.before).length !== 2)
-          throw new Error('patch-target-not-unique')
-        const content = page.content.replace(request.before, () => request.after)
-        if (content.length > MAX_WIKI_CONTENT_LENGTH) throw new Error('wiki-content-too-large')
-        if (space.maintenanceMode === 'suggest')
-          return {
-            id,
-            ok: true,
-            result: await dependencies.proposePage({
-              id,
-              action: 'wiki.write',
-              spaceId: request.spaceId,
-              slug: page.slug,
-              title: page.title,
-              content,
-              expectedRevision: request.expectedRevision,
-            }),
-          }
-        const pages = await dependencies.savePage({
+        const saved = await saveFromAgent(dependencies, space, {
+          id,
+          action: 'wiki.save',
           spaceId: request.spaceId,
-          slug: page.slug,
-          title: page.title,
-          content,
+          slug: request.slug,
           expectedRevision: request.expectedRevision,
-          strictRevision: true,
-          contribution: { client: request.client, summary: request.summary },
+          patch: [{ op: 'replace', old_string: request.before, new_string: request.after }],
+          client: request.client,
+          summary: request.summary,
         })
-        return { id, ok: true, result: findPage(pages, page.slug) }
+        return { id, ok: true, result: saved.status === 'proposed' ? saved.proposal : saved.page }
+      }
+      if (request.action === 'wiki.save') {
+        return { id, ok: true, result: await saveFromAgent(dependencies, space, request) }
       }
       if (request.action === 'wiki.list') {
         return { id, ok: true, result: await dependencies.listPages(request.spaceId) }
@@ -351,14 +556,18 @@ export function createWikiCliRequestHandler(dependencies: WikiCliDependencies) {
         return { id, ok: true, result: findPage(await dependencies.listPages(request.spaceId), request.slug) }
       }
       if (request.action !== 'wiki.write') throw new Error('unknown-request-action')
-      return {
+      const saved = await saveFromAgent(dependencies, space, {
         id,
-        ok: true,
-        result:
-          space.maintenanceMode === 'suggest'
-            ? await dependencies.proposePage(request)
-            : await writePage(dependencies, request),
-      }
+        action: 'wiki.save',
+        spaceId: request.spaceId,
+        title: request.title,
+        content: request.content,
+        client: request.client ?? 'cli',
+        ...(request.slug ? { slug: request.slug, expectedRevision: request.expectedRevision } : {}),
+        ...(request.slug ? {} : { category: request.category ?? 'documents' }),
+        ...(request.parentSlug ? { parentSlug: request.parentSlug } : {}),
+      })
+      return { id, ok: true, result: saved.status === 'proposed' ? saved.proposal : saved.page }
     } catch (error) {
       return { id, ok: false, error: error instanceof Error ? error.message : 'wiki-request-failed' }
     }

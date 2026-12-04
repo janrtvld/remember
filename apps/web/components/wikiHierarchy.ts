@@ -33,3 +33,17 @@ export function wikiAncestors(page: WikiPage, pages: WikiPage[]) {
   }
   return ancestors
 }
+
+/** A page and all its descendants, depth-first in reading order, each with its depth below `root`. */
+export function wikiPageTree(pages: WikiPage[], root: WikiPage) {
+  const tree: Array<{ page: WikiPage; depth: number }> = []
+  const visit = (page: WikiPage, depth: number) => {
+    tree.push({ page, depth })
+    for (const child of [...wikiDirectChildren(pages, page.slug)].sort((first, second) =>
+      first.title.localeCompare(second.title)
+    ))
+      visit(child, depth + 1)
+  }
+  visit(root, 0)
+  return tree
+}

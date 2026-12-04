@@ -691,7 +691,7 @@ test('approved revision-aware writes execute once; declined, stale and revoked r
   const stale = toolFixture(t)
   stale.store.recordMemorySources([{ spaceId: 'Woub', slug: 'release', revision: 'r1' }])
   stale.beforeApproval(stale.edit)
-  assert.equal(((await stale.call(patch)) as { error: string }).error, 'wiki-page-conflict')
+  assert.match(((await stale.call(patch)) as { error: string }).error, /^wiki-page-conflict: Nothing was saved\./)
   assert.equal(stale.writes(), 0)
   assert.equal(stale.store.memorySources()[0]?.revision, 'r1')
   assert.deepEqual(stale.store.get(stale.messageId)?.results, [])

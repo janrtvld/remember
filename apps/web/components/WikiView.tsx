@@ -24,6 +24,7 @@ import { PendingIndicator } from '@internal/ui/PendingIndicator'
 import { Spinner } from '@internal/ui/Spinner'
 import {
   type KnowledgeSuggestion,
+  MAX_PINNED_WIKI_PAGES,
   type MoveWikiProjectInput,
   PERSONAL_WIKI_SPACE_ID,
   type UpdateWikiSpaceInput,
@@ -36,11 +37,18 @@ import {
 import {
   ArrowLeft as IconArrowLeft,
   ArrowRight as IconArrowRight,
+  Check as IconCheck,
+  ChevronDown as IconChevronDown,
+  Copy as IconCopy,
   X as IconCrossSmall,
   Ellipsis as IconDotGrid1x3HorizontalTight,
+  Download as IconDownload,
   FileText as IconFileText,
+  Folder as IconFolder,
   History as IconHistory,
   Mic as IconMicrophone,
+  Pin as IconPin,
+  PinOff as IconPinOff,
   Plus as IconPlusSmall,
   Trash2 as IconTrashCanSimple,
 } from 'lucide-react'
@@ -51,6 +59,7 @@ import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } fr
 import { BreadcrumbSeparator } from './BreadcrumbSeparator'
 import { DashboardLoadError } from './DashboardLoadError'
 import { MarkdownContent } from './MarkdownContent'
+import { MoveWikiPageDialog } from './MoveWikiPageDialog'
 import { spaceConversationSource } from './spaceConversation'
 import { WikiEvidence } from './WikiEvidence'
 import {
@@ -61,8 +70,9 @@ import {
   wikiSpaceIconChoices,
 } from './WikiSpaceBadge'
 import { categoryForSlug, type WikiCategory, wikiCategories } from './wikiCategories'
-import { wikiAncestors, wikiCategoryCount, wikiDirectChildren, wikiRootPages } from './wikiHierarchy'
-import { wikiRevisionActor } from './wikiHistory'
+import { wikiAncestors, wikiCategoryCount, wikiDirectChildren, wikiPageTree, wikiRootPages } from './wikiHierarchy'
+import { wikiRevisionActor, wikiRevisionClient } from './wikiHistory'
+import { relativeTime } from './wikiPageMeta'
 import { editableWikiPages, findCreatedWikiPage, isEditableWikiPage } from './wikiPages'
 import { wikiCategoryHref, wikiHomeHref, wikiPageHref, wikiSuggestionsHref } from './wikiRoutes'
 
@@ -78,6 +88,19 @@ export type WikiRoute =
   | { kind: 'home' | 'suggestions' | 'new-space'; spaceId: string }
   | { kind: 'category'; spaceId: string; category: string }
   | { kind: 'page'; spaceId: string; slug: string }
+
+function pageMarkdown(page: WikiPage) {
+  return `# ${page.title}\n\n${page.content}`.trim()
+}
+
+function downloadMarkdown(page: WikiPage) {
+  const url = URL.createObjectURL(new Blob([`${pageMarkdown(page)}\n`], { type: 'text/markdown;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${page.slug.split('/').at(-1) ?? 'page'}.md`
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 function sortByRecent(pages: WikiPage[]) {
   return [...pages].sort((first, second) => second.updatedAt - first.updatedAt)
@@ -120,6 +143,7 @@ export function WikiView({ route }: { route: WikiRoute }) {
   const [pageToDelete, setPageToDelete] = useState<WikiPage | null>(null)
   const [pageDeleteError, setPageDeleteError] = useState<string | null>(null)
   const [historyPage, setHistoryPage] = useState<WikiPage | null>(null)
+  const [pageToMove, setPageToMove] = useState<WikiPage | null>(null)
   const [editorGeneration, setEditorGeneration] = useState(0)
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null)
   const [spaceDialogOpen, setSpaceDialogOpen] = useState(route.kind === 'new-space')
@@ -147,7 +171,6 @@ export function WikiView({ route }: { route: WikiRoute }) {
     setProjectDialog(null)
     setSettingsOpen(false)
   }, [routeSpace, wikiOverview])
-  const hasProjectMoveDestination = wikiOverview?.spaces.some((space) => space.id !== activeSpace?.id) === true
   const registerEditorFlush = useCallback((flush: (() => Promise<void>) | null) => {
     editorFlushRef.current = flush
   }, [])
@@ -312,8 +335,12 @@ export function WikiView({ route }: { route: WikiRoute }) {
     onCreateSubpage?: () => void
     onDelete?: () => void
     onHistory?: () => void
-    onMoveProject?: () => void
+    onMove?: () => void
     onOpenSettings?: () => void
+    pinned?: boolean
+    onTogglePin?: () => void
+    onCopyMarkdown?: () => void
+    onDownloadMarkdown?: () => void
   }) => (
     <>
       <WikiBreadcrumb
@@ -419,6 +446,26 @@ export function WikiView({ route }: { route: WikiRoute }) {
           }
         }}
       />
+      <MoveWikiPageDialog
+        page={pageToMove}
+        space={activeSpace}
+        spaces={wikiOverview.spaces}
+        pages={pages}
+        onClose={() => setPageToMove(null)}
+        onMove={async (destination) => {
+          if (!pageToMove) return
+          const { spaceId: destinationSpaceId, ...target } = destination
+          const result = await local.moveWikiPage({
+            spaceId: activeSpace.id,
+            slug: pageToMove.slug,
+            destinationSpaceId,
+            ...target,
+          })
+          projectMoveTargetRef.current = result
+          setPageToMove(null)
+          router.replace(wikiPageHref(result.spaceId, result.slug))
+        }}
+      />
       <MoveWikiProjectDialog
         open={projectDialog !== null}
         sourceSpaceId={projectDialog?.sourceSpaceId ?? activeSpace.id}
@@ -447,7 +494,13 @@ export function WikiView({ route }: { route: WikiRoute }) {
   )
 
   if (selected) {
-    const isProjectRoot = /^projects\/[^/]+$/.test(selected.slug)
+    const pinnedSlugs = (activeSpace.pinnedSlugs ?? []).filter((slug) => pages.some((page) => page.slug === slug))
+    const isPinned = pinnedSlugs.includes(selected.slug)
+    const togglePin = () =>
+      void updateWikiSpace({
+        spaceId: activeSpace.id,
+        pinnedSlugs: isPinned ? pinnedSlugs.filter((slug) => slug !== selected.slug) : [...pinnedSlugs, selected.slug],
+      }).catch(() => setWikiError(t('De pagina kon niet worden vastgezet.')))
     const createSelectedSubpage = () => void createPageInCategory(selected.slug.split('/')[0], selected.slug)
     const openHistory = () =>
       void (async () => {
@@ -469,13 +522,22 @@ export function WikiView({ route }: { route: WikiRoute }) {
             setPageToDelete(selected)
           },
           onHistory: openHistory,
-          ...(isProjectRoot
-            ? {
-                onMoveProject: hasProjectMoveDestination
-                  ? () => setProjectDialog({ sourceSpaceId: activeSpace.id, projectSlug: selected.slug })
-                  : undefined,
+          pinned: isPinned,
+          onTogglePin: isPinned || pinnedSlugs.length < MAX_PINNED_WIKI_PAGES ? togglePin : undefined,
+          onCopyMarkdown: () =>
+            void navigator.clipboard
+              .writeText(pageMarkdown(selected))
+              .catch(() => setWikiError(t('De pagina kon niet worden gekopieerd.'))),
+          onDownloadMarkdown: () => downloadMarkdown(selected),
+          onMove: () =>
+            void (async () => {
+              try {
+                await editorFlushRef.current?.()
+                setPageToMove(selected)
+              } catch {
+                setWikiError(t('De laatste wijzigingen konden niet worden opgeslagen.'))
               }
-            : {}),
+            })(),
         })}
         <WikiEditor
           key={`${activeSpace.id}:${selected.slug}:${editorGeneration}`}
@@ -490,6 +552,9 @@ export function WikiView({ route }: { route: WikiRoute }) {
           startWithBlankTitle={selected.slug === newPage?.slug}
           subpages={wikiDirectChildren(pages, selected.slug)}
           creationError={creationError}
+          onOpenHistory={openHistory}
+          onCreateSubpage={createSelectedSubpage}
+          creatingSubpage={creatingCategory === selected.slug}
         />
         {dialogs}
       </>
@@ -545,6 +610,7 @@ export function WikiView({ route }: { route: WikiRoute }) {
         pages={pages}
         creationError={creationError}
         suggestionCount={suggestions.length}
+        onUpdateSpace={updateWikiSpace}
         onAddProject={
           activeSpace.id !== PERSONAL_WIKI_SPACE_ID && pages.length === 0
             ? () =>
@@ -572,8 +638,12 @@ function WikiBreadcrumb({
   onCreateSubpage,
   onDelete,
   onHistory,
-  onMoveProject,
+  onMove,
   onOpenSettings,
+  pinned,
+  onTogglePin,
+  onCopyMarkdown,
+  onDownloadMarkdown,
   creatingPage = false,
   creatingSubpage = false,
   deleting = false,
@@ -591,8 +661,12 @@ function WikiBreadcrumb({
   onCreateSubpage?: () => void
   onDelete?: () => void
   onHistory?: () => void
-  onMoveProject?: () => void
+  onMove?: () => void
   onOpenSettings?: () => void
+  pinned?: boolean
+  onTogglePin?: () => void
+  onCopyMarkdown?: () => void
+  onDownloadMarkdown?: () => void
   creatingPage?: boolean
   creatingSubpage?: boolean
   deleting?: boolean
@@ -682,9 +756,7 @@ function WikiBreadcrumb({
               <>
                 <BreadcrumbSeparator />
                 <li className="min-w-0">
-                  <span className="flex h-7 max-w-[32rem] items-center truncate px-1.5 font-medium text-slate-800">
-                    {page.title}
-                  </span>
+                  <WikiPageTreeCrumb space={space} page={page} pages={pages} />
                 </li>
               </>
             ) : null}
@@ -697,12 +769,7 @@ function WikiBreadcrumb({
               {t('Wiki opbouwen…')}
             </span>
           ) : null}
-          {space.id !== PERSONAL_WIKI_SPACE_ID ||
-          onCreatePage ||
-          onCreateSubpage ||
-          onDelete ||
-          onHistory ||
-          onMoveProject ? (
+          {space.id !== PERSONAL_WIKI_SPACE_ID || onCreatePage || onCreateSubpage || onDelete || onHistory || onMove ? (
             <Menu>
               <MenuButton
                 as={IconButton}
@@ -740,11 +807,23 @@ function WikiBreadcrumb({
                     </button>
                   </MenuItem>
                 ) : null}
-                {onMoveProject ? (
+                {onMove ? (
                   <MenuItem>
-                    <button type="button" onClick={onMoveProject} className={dropdownItemStyle}>
+                    <button type="button" onClick={onMove} className={dropdownItemStyle}>
                       <IconArrowRight className="size-4" aria-hidden="true" />
-                      {t('Project verplaatsen…')}
+                      {t('Verplaatsen naar…')}
+                    </button>
+                  </MenuItem>
+                ) : null}
+                {onTogglePin ? (
+                  <MenuItem>
+                    <button type="button" onClick={onTogglePin} className={dropdownItemStyle}>
+                      {pinned ? (
+                        <IconPinOff className="size-4" aria-hidden="true" />
+                      ) : (
+                        <IconPin className="size-4" aria-hidden="true" />
+                      )}
+                      {pinned ? t('Losmaken van Space') : t('Vastzetten in Space')}
                     </button>
                   </MenuItem>
                 ) : null}
@@ -753,6 +832,22 @@ function WikiBreadcrumb({
                     <button type="button" onClick={onHistory} className={dropdownItemStyle}>
                       <IconHistory className="size-4" aria-hidden="true" />
                       {t('Paginageschiedenis')}
+                    </button>
+                  </MenuItem>
+                ) : null}
+                {onCopyMarkdown ? (
+                  <MenuItem>
+                    <button type="button" onClick={onCopyMarkdown} className={dropdownItemStyle}>
+                      <IconCopy className="size-4" aria-hidden="true" />
+                      {t('Kopiëren als Markdown')}
+                    </button>
+                  </MenuItem>
+                ) : null}
+                {onDownloadMarkdown ? (
+                  <MenuItem>
+                    <button type="button" onClick={onDownloadMarkdown} className={dropdownItemStyle}>
+                      <IconDownload className="size-4" aria-hidden="true" />
+                      {t('Downloaden als Markdown')}
                     </button>
                   </MenuItem>
                 ) : null}
@@ -797,26 +892,80 @@ function WikiBreadcrumb({
   )
 }
 
+/** The current page's crumb. When it belongs to a page tree, a chevron opens that tree, as in Linear. */
+function WikiPageTreeCrumb({ space, page, pages }: { space: WikiSpace; page: WikiPage; pages: WikiPage[] }) {
+  const { t } = useI18n()
+  const root = wikiAncestors(page, pages)[0] ?? page
+  const tree = wikiPageTree(pages, root)
+  if (tree.length < 2) {
+    return (
+      <span className="flex h-7 max-w-[32rem] items-center truncate px-1.5 font-medium text-slate-800">
+        {page.title}
+      </span>
+    )
+  }
+  return (
+    <Menu>
+      <MenuButton
+        aria-label={t('Pagina’s in {title}', { title: root.title })}
+        className="flex h-7 max-w-[32rem] cursor-pointer items-center gap-1 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-[0.97] data-[open]:bg-slate-100 motion-reduce:transition-none"
+      >
+        <span className="truncate">{page.title}</span>
+        <IconChevronDown className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+      </MenuButton>
+      <DropdownMenuItems anchor="bottom start" className="mt-1 max-h-80 w-64 origin-top-left overflow-y-auto">
+        {tree.map(({ page: item, depth }) => (
+          <MenuItem key={item.slug}>
+            <Link
+              href={wikiPageHref(space.id, item.slug)}
+              aria-current={item.slug === page.slug ? 'page' : undefined}
+              className={dropdownItemStyle}
+              style={{ paddingLeft: `${8 + depth * 14}px` }}
+            >
+              <IconFileText className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+              {item.slug === page.slug ? (
+                <IconCheck className="size-3.5 shrink-0 text-slate-600" aria-hidden="true" />
+              ) : null}
+            </Link>
+          </MenuItem>
+        ))}
+      </DropdownMenuItems>
+    </Menu>
+  )
+}
+
 function WikiHome({
   space,
   pages,
   creationError,
   suggestionCount,
   onAddProject,
+  onUpdateSpace,
 }: {
   space: WikiSpace
   pages: WikiPage[]
   creationError: string | null
   suggestionCount: number
   onAddProject?: () => void
+  onUpdateSpace: (input: UpdateWikiSpaceInput) => Promise<WikiOverview>
 }) {
-  const { t } = useI18n()
-  const recentPages = useMemo(() => sortByRecent(pages).slice(0, 6), [pages])
+  const { t, dateLocale } = useI18n()
+  const listId = useId()
+  const recentPages = useMemo(() => sortByRecent(pages).slice(0, 8), [pages])
+  const pinnedPages = useMemo(
+    () =>
+      (space.pinnedSlugs ?? []).flatMap((slug) => {
+        const page = pages.find((candidate) => candidate.slug === slug)
+        return page ? [page] : []
+      }),
+    [pages, space.pinnedSlugs]
+  )
 
   return (
     <div className="mx-auto w-full max-w-[800px] px-6 py-10 sm:px-10 md:py-12">
-      <div className="grid gap-6">
-        <WikiSpaceHeader space={space} suggestionCount={suggestionCount} />
+      <div className="grid gap-8">
+        <WikiSpaceHeader space={space} suggestionCount={suggestionCount} onUpdateSpace={onUpdateSpace} />
 
         {onAddProject ? (
           <section className="flex items-center justify-between gap-4 rounded-lg bg-slate-50 px-3 py-2.5">
@@ -830,27 +979,51 @@ function WikiHome({
           </section>
         ) : null}
 
-        <section aria-labelledby="wiki-categories-title" className="grid gap-3">
+        {pinnedPages.length ? (
+          <section aria-label={t('Vastgezet')} className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2">
+            {pinnedPages.map((page, index) => (
+              <Link
+                key={page.slug}
+                href={wikiPageHref(space.id, page.slug)}
+                aria-label={page.title}
+                aria-describedby={`${listId}-pinned-${index}`}
+                className="group flex min-h-28 min-w-0 flex-col rounded-lg border border-black/[0.07] bg-white p-3 outline-none transition-[background-color,border-color] duration-150 ease-out hover:border-black/[0.1] hover:bg-slate-50/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-reduce:transition-none"
+              >
+                <IconFileText className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                <span className="mt-2 truncate font-medium text-slate-900 text-ui">{page.title}</span>
+                <span id={`${listId}-pinned-${index}`} className="contents">
+                  {page.excerpt ? (
+                    <span className="mt-1 line-clamp-2 text-slate-500 text-xs leading-4">{page.excerpt}</span>
+                  ) : null}
+                  <span className="mt-auto pt-2 text-[11px] text-slate-400">
+                    {relativeTime(page.updatedAt, dateLocale) ?? t('zojuist')}
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </section>
+        ) : null}
+
+        <section aria-labelledby="wiki-categories-title" className="grid gap-2">
           <h2 id="wiki-categories-title" className="font-semibold text-slate-900 text-md">
             {t('Categorieën')}
           </h2>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {wikiCategories(pages).map((category) => {
-              const count = wikiCategoryCount(pages, category.slug)
-              return (
+          <ul className="grid gap-x-6 sm:grid-cols-2">
+            {wikiCategories(pages).map((category) => (
+              <li key={category.slug}>
                 <Link
-                  key={category.slug}
                   href={wikiCategoryHref(space.id, category.slug)}
-                  className="group min-w-0 rounded-lg border border-black/[0.07] bg-white p-3 outline-none transition-[background-color,border-color] duration-150 ease-out hover:border-black/[0.1] hover:bg-slate-50/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-reduce:transition-none"
+                  className="-mx-2 flex min-h-9 min-w-0 items-center pointer-coarse:min-h-11 gap-2 rounded-md px-2 text-slate-900 text-ui outline-none transition-colors duration-150 ease-out hover:bg-slate-100/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-reduce:transition-none"
                 >
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="font-medium text-slate-900 text-ui">{t(category.label)}</span>
-                    <span className="shrink-0 text-slate-600 text-xs tabular-nums">{count}</span>
+                  <IconFolder className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{t(category.label)}</span>
+                  <span className="shrink-0 text-slate-500 text-xs tabular-nums">
+                    {wikiCategoryCount(pages, category.slug)}
                   </span>
                 </Link>
-              )
-            })}
-          </div>
+              </li>
+            ))}
+          </ul>
           {creationError ? (
             <p className="text-danger-700 text-sm" role="alert">
               {creationError}
@@ -858,20 +1031,73 @@ function WikiHome({
           ) : null}
         </section>
 
-        <WikiPageSection
-          spaceId={space.id}
-          title={t('Recent')}
-          pages={recentPages}
-          allPages={pages}
-          emptyMessage={t('Nieuwe wiki-pagina’s verschijnen hier zodra er kennis is vastgelegd.')}
-        />
+        <section aria-labelledby="wiki-recent-title" className="grid gap-2">
+          <h2 id="wiki-recent-title" className="font-semibold text-slate-900 text-md">
+            {t('Recent bijgewerkt')}
+          </h2>
+          {recentPages.length ? (
+            <ul className="grid">
+              {recentPages.map((page, index) => {
+                const source = spaceConversationSource(page, space.id, pages)
+                const Icon = source ? IconMicrophone : IconFileText
+                const category = categoryForSlug(page.slug, pages)
+                return (
+                  <li key={page.slug} className="border-black/[0.05] border-b last:border-b-0">
+                    <Link
+                      href={source?.href ?? wikiPageHref(space.id, page.slug)}
+                      aria-label={page.title}
+                      aria-describedby={`${listId}-recent-${index}`}
+                      className="-mx-2 flex min-h-10 min-w-0 items-center pointer-coarse:min-h-11 gap-2 rounded-md px-2 text-ui outline-none transition-colors duration-150 ease-out hover:bg-slate-100/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-reduce:transition-none"
+                    >
+                      <Icon className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                      <span className="min-w-0 truncate font-medium text-slate-900">{page.title}</span>
+                      <span id={`${listId}-recent-${index}`} className="contents">
+                        {category ? <span className="shrink-0 text-slate-400 text-xs">{t(category.label)}</span> : null}
+                        <span className="ml-auto shrink-0 pl-3 text-slate-500 text-xs tabular-nums">
+                          {relativeTime(page.updatedAt, dateLocale) ?? t('zojuist')}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="text-slate-500 text-sm">
+              {t('Nieuwe wiki-pagina’s verschijnen hier zodra er kennis is vastgelegd.')}
+            </p>
+          )}
+        </section>
       </div>
     </div>
   )
 }
 
-function WikiSpaceHeader({ space, suggestionCount }: { space: WikiSpace; suggestionCount: number }) {
+function WikiSpaceHeader({
+  space,
+  suggestionCount,
+  onUpdateSpace,
+}: {
+  space: WikiSpace
+  suggestionCount: number
+  onUpdateSpace: (input: UpdateWikiSpaceInput) => Promise<WikiOverview>
+}) {
   const { t } = useI18n()
+  const [description, setDescription] = useState(space.description)
+  const [error, setError] = useState(false)
+  useEffect(() => setDescription(space.description), [space.description])
+
+  async function saveDescription() {
+    const next = description.replace(/\s+/g, ' ').trim()
+    setDescription(next)
+    if (next === space.description) return
+    try {
+      setError(false)
+      await onUpdateSpace({ spaceId: space.id, description: next })
+    } catch {
+      setError(true)
+    }
+  }
 
   return (
     <header>
@@ -896,7 +1122,34 @@ function WikiSpaceHeader({ space, suggestionCount }: { space: WikiSpace; suggest
           <IconArrowRight className="size-3.5" aria-hidden="true" />
         </Link>
       </div>
-      {space.description ? <p className="mt-4 text-md text-slate-500 leading-6">{space.description}</p> : null}
+      <label htmlFor="wiki-space-description" className="sr-only">
+        {t('Beschrijving')}
+      </label>
+      <textarea
+        id="wiki-space-description"
+        rows={1}
+        maxLength={280}
+        value={description}
+        placeholder={t('Beschrijving toevoegen…')}
+        onChange={(event) => setDescription(event.target.value.replace(/[\r\n]/g, ' '))}
+        onBlur={() => void saveDescription()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            event.currentTarget.blur()
+          }
+          if (event.key === 'Escape') {
+            setDescription(space.description)
+            event.currentTarget.blur()
+          }
+        }}
+        className="mt-3 w-full resize-none bg-transparent text-md text-slate-500 leading-6 outline-none placeholder:text-slate-400 [field-sizing:content] focus:text-slate-700"
+      />
+      {error ? (
+        <p className="mt-1 text-danger-700 text-xs" role="alert">
+          {t('De beschrijving kon niet worden opgeslagen.')}
+        </p>
+      ) : null}
     </header>
   )
 }
@@ -1737,6 +1990,11 @@ function WikiPageHistoryDialog({
   function actorLabel(revision: WikiPageRevision) {
     if (revision.actor === 'remember') return t('Remember bewerkte')
     if (revision.actor === 'user') return t('Jij bewerkte')
+    const client = wikiRevisionClient(revision)
+    if (client)
+      return revision.operation === 'created'
+        ? t('{actor} maakte aan', { actor: client })
+        : t('{actor} bewerkte', { actor: client })
     return actorName(revision)
   }
 
@@ -2056,6 +2314,7 @@ function DeleteWikiPageDialog({
   onConfirm: () => void
 }) {
   const { t } = useI18n()
+  const isProject = Boolean(page && /^projects\/[^/]+$/.test(page.slug))
 
   return (
     <Dialog open={Boolean(page)} onClose={busy ? () => undefined : onClose} className="app-no-drag relative z-50">
@@ -2070,20 +2329,25 @@ function DeleteWikiPageDialog({
         >
           <header className="border-slate-100 border-b px-4 py-3.5">
             <DialogTitle className="font-semibold text-slate-950 text-md">
-              {pageCount > 1 ? t('Project verwijderen') : t('Pagina verwijderen')}
+              {isProject && pageCount > 1 ? t('Project verwijderen') : t('Pagina verwijderen')}
             </DialogTitle>
             <DialogDescription className="mt-0.5 truncate text-slate-500 text-xs">{page?.title}</DialogDescription>
           </header>
           <div className="px-4 py-4">
             <p className="text-slate-600 text-sm leading-5">
-              {pageCount > 1
+              {pageCount > 1 && isProject
                 ? t(
                     '{count} pagina’s in dit project worden definitief verwijderd. Dit kan niet ongedaan worden gemaakt.',
                     {
                       count: pageCount,
                     }
                   )
-                : t('Deze pagina wordt definitief verwijderd. Dit kan niet ongedaan worden gemaakt.')}
+                : pageCount > 1
+                  ? t(
+                      'Deze pagina en {count} subpagina’s worden definitief verwijderd. Dit kan niet ongedaan worden gemaakt.',
+                      { count: pageCount - 1 }
+                    )
+                  : t('Deze pagina wordt definitief verwijderd. Dit kan niet ongedaan worden gemaakt.')}
             </p>
             {error ? (
               <p className="mt-3 text-danger-700 text-sm" role="alert">

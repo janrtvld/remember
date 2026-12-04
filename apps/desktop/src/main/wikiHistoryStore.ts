@@ -313,10 +313,20 @@ function presentRevision(row: DatabaseRow): WikiPageRevision {
 
 export function getWikiPageHead(spaceId: string, slug: string) {
   const page = requiredDatabase()
-    .prepare('SELECT id, head_revision_id FROM wiki_page WHERE space_id = ? AND slug = ?')
+    .prepare(`
+      SELECT page.id, page.head_revision_id, revision.actor, revision.source_id
+      FROM wiki_page page
+      LEFT JOIN wiki_page_revision revision ON revision.id = page.head_revision_id
+      WHERE page.space_id = ? AND page.slug = ?
+    `)
     .get(spaceId, slug) as DatabaseRow | undefined
   if (!page) return null
-  return { pageId: text(page.id), headRevisionId: nullableText(page.head_revision_id) }
+  return {
+    pageId: text(page.id),
+    headRevisionId: nullableText(page.head_revision_id),
+    headActor: nullableText(page.actor) as WikiRevisionActor | null,
+    headSourceId: nullableText(page.source_id),
+  }
 }
 
 export function getWikiPageHistory(spaceId: string, slug: string): WikiPageHistory | null {
@@ -414,6 +424,41 @@ export function moveWikiPageHistories(
       current
         .prepare('UPDATE wiki_evidence_rejection SET space_id = ? WHERE space_id = ? AND slug = ?')
         .run(destinationSpaceId, sourceSpaceId, slug)
+    }
+  })
+}
+
+/** True when any history exists for the slug, including a deleted page, so a move never collides with it. */
+export function hasWikiPageRecord(spaceId: string, slug: string) {
+  return Boolean(
+    requiredDatabase().prepare('SELECT 1 FROM wiki_page WHERE space_id = ? AND slug = ?').get(spaceId, slug)
+  )
+}
+
+/**
+ * Re-keys moved pages in one transaction. The page id stays the same, so revisions, pending proposals and
+ * evidence rejections follow the page to its new slug and Space.
+ */
+export function renameWikiPages(
+  sourceSpaceId: string,
+  destinationSpaceId: string,
+  moves: Array<{ from: string; to: string }>
+) {
+  transaction(() => {
+    const current = requiredDatabase()
+    for (const { from, to } of moves) {
+      if (hasWikiPageRecord(destinationSpaceId, to)) throw new Error('wiki-move-conflict')
+      current
+        .prepare('UPDATE wiki_page SET space_id = ?, slug = ? WHERE space_id = ? AND slug = ?')
+        .run(destinationSpaceId, to, sourceSpaceId, from)
+      current
+        .prepare('UPDATE wiki_evidence_rejection SET space_id = ?, slug = ? WHERE space_id = ? AND slug = ?')
+        .run(destinationSpaceId, to, sourceSpaceId, from)
+      current
+        .prepare(
+          "UPDATE wiki_proposal SET space_id = ?, slug = ? WHERE space_id = ? AND slug = ? AND status = 'pending'"
+        )
+        .run(destinationSpaceId, to, sourceSpaceId, from)
     }
   })
 }
