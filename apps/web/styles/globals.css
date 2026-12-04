@@ -294,9 +294,17 @@ input {
 }
 
 html:has(.permission-guide-root),
-body:has(.permission-guide-root) {
+body:has(.permission-guide-root),
+html:has(.meeting-reminder-root),
+body:has(.meeting-reminder-root) {
   overflow: hidden;
   background: transparent;
+}
+/* The card sits 12px from the screen's right edge; start it just past that edge. */
+@keyframes meeting-reminder-in {
+  from {
+    transform: translateX(calc(100% + 12px));
+  }
 }
 @keyframes assistant-word-in {
   from {

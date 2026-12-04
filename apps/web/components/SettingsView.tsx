@@ -87,6 +87,8 @@ export function SettingsView() {
   const [isUpdatingOfflineMode, setIsUpdatingOfflineMode] = useState(false)
   const [errorReportingSaving, setErrorReportingSaving] = useState(false)
   const [errorReportingError, setErrorReportingError] = useState(false)
+  const [meetingReminderSaving, setMeetingReminderSaving] = useState(false)
+  const [meetingReminderError, setMeetingReminderError] = useState(false)
   const [isUpdatingAutomaticUpdates, setIsUpdatingAutomaticUpdates] = useState(false)
   if (!local.settings) return null
   const changeWidgetSetting = async (edgeWidgetEnabled: boolean) => {
@@ -98,6 +100,18 @@ export function SettingsView() {
       setWidgetError(true)
     } finally {
       setWidgetSaving(false)
+    }
+  }
+
+  const changeMeetingReminderSetting = async (meetingReminderEnabled: boolean) => {
+    setMeetingReminderSaving(true)
+    setMeetingReminderError(false)
+    try {
+      await local.updateSettings({ meetingReminderEnabled })
+    } catch {
+      setMeetingReminderError(true)
+    } finally {
+      setMeetingReminderSaving(false)
     }
   }
 
@@ -204,6 +218,27 @@ export function SettingsView() {
             }
             disabled={widgetSaving}
             onChange={(checked) => void changeWidgetSetting(checked)}
+          />
+        </Field>
+
+        <Field className="grid min-h-[64px] gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="min-w-0">
+            <Label className="block cursor-pointer text-balance font-medium text-slate-900 text-ui">
+              {t('Meetingherinnering')}
+            </Label>
+            <Description className="mt-0.5 max-w-prose text-pretty text-slate-500 text-xs leading-[1.5]">
+              {t('Vraagt om op te nemen wanneer een app je microfoon gaat gebruiken.')}
+            </Description>
+            {meetingReminderError ? (
+              <p role="alert" className="mt-1 text-danger-700 text-xs">
+                {t('De instelling kon niet worden opgeslagen. Probeer opnieuw.')}
+              </p>
+            ) : null}
+          </div>
+          <Switch
+            checked={local.settings.meetingReminderEnabled}
+            disabled={meetingReminderSaving}
+            onChange={(checked) => void changeMeetingReminderSetting(checked)}
           />
         </Field>
 

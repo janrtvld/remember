@@ -54,6 +54,8 @@ extraResources:
     to: app-icon
   - from: native/app-list
     to: app-list
+  - from: native/meeting-detector
+    to: meeting-detector
   - from: native/system-settings-window
     to: system-settings-window
   - from: native/context-capture/target/release/remember-context-capture

@@ -64,6 +64,7 @@ export const DEFAULT_SETTINGS: LocalSettings = {
   claudeAnalysisEffort: 'medium',
   launchAtLogin: true,
   edgeWidgetEnabled: true,
+  meetingReminderEnabled: true,
   edgeWidgetHiddenUntil: null,
   edgeWidgetEdge: 'right',
   audioCaptureEnabled: false,
@@ -122,6 +123,7 @@ const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof LocalSettings)[]
 const DEFAULTED_CURRENT_SETTINGS_KEYS = new Set<keyof LocalSettings>([
   'dictation',
   'edgeWidgetEnabled',
+  'meetingReminderEnabled',
   'edgeWidgetHiddenUntil',
   'edgeWidgetEdge',
   'privacyOnboardingCompleted',
@@ -268,6 +270,7 @@ function normalizeStoredSettings(parsed: StoredSettings): LocalSettings {
     ),
     launchAtLogin: parsed.launchAtLogin !== false,
     edgeWidgetEnabled: parsed.edgeWidgetEnabled !== false,
+    meetingReminderEnabled: parsed.meetingReminderEnabled !== false,
     edgeWidgetHiddenUntil:
       typeof parsed.edgeWidgetHiddenUntil === 'number' && Number.isFinite(parsed.edgeWidgetHiddenUntil)
         ? parsed.edgeWidgetHiddenUntil
@@ -366,6 +369,8 @@ function normalizeSettingsPatch(
     claudeAnalysisEffort: choice(patch.claudeAnalysisEffort, CLAUDE_ANALYSIS_EFFORTS, current.claudeAnalysisEffort),
     launchAtLogin: patch.launchAtLogin ?? current.launchAtLogin,
     edgeWidgetEnabled: patch.edgeWidgetEnabled ?? current.edgeWidgetEnabled,
+    meetingReminderEnabled:
+      typeof patch.meetingReminderEnabled === 'boolean' ? patch.meetingReminderEnabled : current.meetingReminderEnabled,
     edgeWidgetHiddenUntil:
       patch.edgeWidgetHiddenUntil === null ||
       (typeof patch.edgeWidgetHiddenUntil === 'number' && Number.isFinite(patch.edgeWidgetHiddenUntil))

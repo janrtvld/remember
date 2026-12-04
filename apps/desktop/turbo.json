@@ -8,6 +8,7 @@
         "native/app-list",
         "native/context-capture/target/release/remember-context-capture",
         "native/media-playback",
+        "native/meeting-detector",
         "native/microphone-audio-capture",
         "native/music-classifier",
         "native/remember",

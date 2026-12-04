@@ -12,6 +12,7 @@ export * from './captureSchedule'
 export * from './dayChanges'
 export * from './dictation'
 export * from './edgeWidget'
+export * from './meetingReminder'
 
 export type CaptureStatus = 'idle' | 'recording' | 'paused' | 'stopping' | 'error'
 export type CapturePauseSource = 'audio' | 'capture'
@@ -1618,6 +1619,7 @@ export interface LocalSettings {
   claudeAnalysisEffort: ClaudeAnalysisEffort
   launchAtLogin: boolean
   edgeWidgetEnabled: boolean
+  meetingReminderEnabled: boolean
   edgeWidgetHiddenUntil: number | null
   edgeWidgetEdge: import('./edgeWidget').EdgeWidgetEdge
   audioCaptureEnabled: boolean
@@ -1790,7 +1792,6 @@ export interface RememberBridge {
   resumeManualMeeting: (meetingId: string) => Promise<CaptureState>
   stopManualMeeting: (meetingId: string, details?: ManualMeetingDetails) => Promise<CaptureState>
   discardManualMeeting: (meetingId: string) => Promise<CaptureState>
-  onMeetingReminder: (listener: () => void) => () => void
   clearRecentCapture: (cutoff: number) => Promise<Day[]>
   verifySystemAudio: () => Promise<CaptureState>
   requestMicrophonePermission: () => Promise<CaptureState>
@@ -1941,7 +1942,6 @@ export const CHANNELS = {
   resumeManualMeeting: 'remember:meeting:resume',
   stopManualMeeting: 'remember:meeting:stop',
   discardManualMeeting: 'remember:meeting:discard',
-  meetingReminder: 'remember:meeting:reminder',
   clearRecentCapture: 'remember:clear-recent-capture',
   verifySystemAudio: 'remember:verify-system-audio',
   requestMicrophonePermission: 'remember:request-microphone-permission',

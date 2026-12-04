@@ -35,6 +35,10 @@ build_and_sign "$DIR/app-list" "computer.remember.app.app-list" \
   -framework AppKit -framework Foundation \
   "$DIR/app-list.swift"
 
+build_and_sign "$DIR/meeting-detector" "computer.remember.app.meeting-detector" \
+  -framework AppKit -framework CoreAudio -framework Foundation \
+  "$DIR/meeting-detector.swift"
+
 build_and_sign "$DIR/system-settings-window" "computer.remember.app.system-settings-window" \
   -framework AppKit -framework CoreGraphics -framework Foundation \
   "$DIR/system-settings-window.swift"

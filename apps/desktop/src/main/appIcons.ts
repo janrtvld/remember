@@ -109,7 +109,9 @@ function loadAppIcon(bundleId: string) {
   })
 }
 
-function getAppIcon(bundleId: string) {
+/** Resolves an app's icon as a PNG data URL, or null when it has none or cannot be read in time. */
+export function getAppIcon(bundleId: string) {
+  if (!BUNDLE_ID_PATTERN.test(bundleId)) return Promise.resolve(null)
   const cachedIcon = iconCache.get(bundleId)
   if (cachedIcon) return cachedIcon
 
