@@ -67,7 +67,7 @@ export function WikiOutline({ editor }: { editor: Editor | null }) {
   return (
     <nav
       aria-label={t('Inhoud')}
-      className="group/outline absolute top-0 left-0 hidden h-full w-10 lg:block print:hidden"
+      className="group/outline absolute top-0 left-0 z-30 hidden h-full w-10 lg:block print:hidden"
     >
       <div className="sticky top-24">
         <ul className="grid gap-2 py-2 pl-3 transition-opacity duration-150 group-focus-within/outline:opacity-0 group-hover/outline:opacity-0">
@@ -80,7 +80,7 @@ export function WikiOutline({ editor }: { editor: Editor | null }) {
             />
           ))}
         </ul>
-        <ul className="pointer-events-none absolute top-0 left-1 z-20 grid w-56 gap-0.5 rounded-lg border border-black/[0.07] bg-white p-1.5 opacity-0 shadow-raised transition-opacity duration-150 ease-out group-focus-within/outline:pointer-events-auto group-focus-within/outline:opacity-100 group-hover/outline:pointer-events-auto group-hover/outline:opacity-100 motion-reduce:transition-none">
+        <ul className="pointer-events-none absolute top-0 left-1 grid w-56 gap-0.5 rounded-lg border border-black/[0.07] bg-white p-1.5 opacity-0 shadow-raised transition-opacity duration-150 ease-out group-focus-within/outline:pointer-events-auto group-focus-within/outline:opacity-100 group-hover/outline:pointer-events-auto group-hover/outline:opacity-100 motion-reduce:transition-none">
           {headings.map((heading, index) => (
             <li key={heading.pos}>
               <button
