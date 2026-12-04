@@ -88,7 +88,6 @@ function DashboardFrame({ children }: { children: ReactNode }) {
     }
   }, [local.updateSettings])
 
-  useEffect(() => local.bridge?.onMeetingReminder(() => router.push('/conversations/')), [local.bridge, router])
   useEffect(() => {
     if (setupMustGoOnline) void switchSetupOnline()
   }, [setupMustGoOnline, switchSetupOnline])

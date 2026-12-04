@@ -32,16 +32,7 @@ import {
   type SpeechSegment,
   searchRemember,
 } from '@remember/shared'
-import {
-  app,
-  type BrowserWindow,
-  dialog,
-  ipcMain,
-  Notification,
-  powerMonitor,
-  shell,
-  systemPreferences,
-} from 'electron'
+import { app, type BrowserWindow, dialog, ipcMain, powerMonitor, shell, systemPreferences } from 'electron'
 import { checkAgent } from '../agent'
 import { agentActivityEvidence } from '../agentActivityEvidence'
 import { buildWorkItemAgentContext } from '../agentKnowledgeContext'
@@ -222,7 +213,6 @@ import {
   waitForManualMeetingAudioReadiness,
 } from './manualMeetingLifecycle'
 import { readMediaPlayback } from './mediaPlayback'
-import { shouldShowMeetingReminder } from './meetingReminder'
 import {
   type MicrophoneCaptureHandle,
   startMicrophoneAudioCapture,
@@ -367,45 +357,7 @@ let dataDeletionEpoch = 0
 const sessionDeletionEpochs = new Map<string, number>()
 const regeneratingMergedConversationDayIds = new Set<string>()
 const stateListeners = new Set<(state: DailyReviewState) => void>()
-const meetingReminderShownAt = new Map<string, number>()
-const activeMeetingReminderNotifications = new Set<Notification>()
 const revinoteActionVersions = new Map<string, string>()
-function maybeShowMeetingReminder(surface: { surfaceKey: string; state: 'active' | 'ended' }) {
-  const now = Date.now()
-  const lastShownAt = meetingReminderShownAt.get(surface.surfaceKey) ?? 0
-  if (
-    !shouldShowMeetingReminder({
-      surfaceState: surface.state,
-      automaticAudioCaptureEnabled: getSettings().audioCaptureEnabled,
-      manualMeetingRecording: isManualMeetingRecording(),
-      notificationSupported: Notification.isSupported(),
-      lastShownAt,
-      now,
-    })
-  ) {
-    return
-  }
-  meetingReminderShownAt.set(surface.surfaceKey, now)
-  const dutch = getInterfaceLocale().startsWith('nl')
-  const notification = new Notification({
-    title: dutch ? 'Meeting opnemen?' : 'Record this meeting?',
-    body: dutch
-      ? 'Remember herkent een actief gesprek. Open Remember om de opname te starten.'
-      : 'Remember detected an active call. Open Remember to start recording.',
-    silent: true,
-  })
-  notification.on('click', () => {
-    const window = getMainWindow()
-    if (!window || window.isDestroyed()) return
-    window.show()
-    window.focus()
-    window.webContents.send(CHANNELS.meetingReminder)
-  })
-  notification.on('close', () => activeMeetingReminderNotifications.delete(notification))
-  activeMeetingReminderNotifications.add(notification)
-  notification.show()
-}
-
 function clearStopWatchdog(): void {
   if (!stopWatchdog) return
   clearTimeout(stopWatchdog)
@@ -1029,7 +981,6 @@ function handleContext(event: ContextCaptureEvent): void {
       const reference = contextMomentReference(context)
       const detectedCallSurface = detectCallSurface(context)
       if (detectedCallSurface) {
-        maybeShowMeetingReminder(detectedCallSurface)
         getEvidenceStore().appendCallSignal({
           id: `call-signal:${context.id}`,
           workdayId: session.id,
@@ -5069,9 +5020,6 @@ function waitForCaptureProcess(
 export async function disposeDailyReview(): Promise<void> {
   if (isDisposed) return
   isDisposing = true
-  for (const notification of activeMeetingReminderNotifications) notification.close()
-  activeMeetingReminderNotifications.clear()
-  meetingReminderShownAt.clear()
   unsubscribeWikiContent?.()
   unsubscribeWikiContent = null
   unsubscribeAmbientSettings?.()

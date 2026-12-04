@@ -24,6 +24,7 @@ apps/desktop/native/music-classifier
 apps/desktop/native/media-playback
 apps/desktop/native/app-icon
 apps/desktop/native/app-list
+apps/desktop/native/meeting-detector
 apps/desktop/native/system-settings-window
 apps/desktop/native/permission-guide-drag-source
 apps/desktop/native/system-audio-capture

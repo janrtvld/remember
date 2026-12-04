@@ -335,6 +335,7 @@ const defaultSettings: LocalSettings = {
   claudeAnalysisEffort: 'medium',
   launchAtLogin: true,
   edgeWidgetEnabled: true,
+  meetingReminderEnabled: true,
   edgeWidgetHiddenUntil: null,
   edgeWidgetEdge: 'right',
   dictation: { ...DEFAULT_DICTATION_PREFERENCES },
@@ -1969,7 +1970,6 @@ export function createBrowserBridge(): RememberBridge {
       emitState()
       return state
     },
-    onMeetingReminder: () => noop,
     clearRecentCapture: async (cutoff) => {
       days = days.map((day) => ({
         ...day,

@@ -1,5 +1,5 @@
-import type { DictationBridge, EdgeWidgetBridge, RememberBridge } from '@remember/shared'
-import { CHANNELS, DICTATION_CHANNELS, EDGE_WIDGET_CHANNELS } from '@remember/shared'
+import type { DictationBridge, EdgeWidgetBridge, MeetingReminderBridge, RememberBridge } from '@remember/shared'
+import { CHANNELS, DICTATION_CHANNELS, EDGE_WIDGET_CHANNELS, MEETING_REMINDER_CHANNELS } from '@remember/shared'
 import { contextBridge, ipcRenderer } from 'electron'
 
 function subscription<T>(channel: string, listener: (value: T) => void) {
@@ -44,7 +44,6 @@ const bridge: RememberBridge = {
   resumeManualMeeting: (meetingId) => ipcRenderer.invoke(CHANNELS.resumeManualMeeting, meetingId),
   stopManualMeeting: (meetingId, details) => ipcRenderer.invoke(CHANNELS.stopManualMeeting, meetingId, details),
   discardManualMeeting: (meetingId) => ipcRenderer.invoke(CHANNELS.discardManualMeeting, meetingId),
-  onMeetingReminder: (listener) => subscription(CHANNELS.meetingReminder, listener),
   clearRecentCapture: (cutoff) => ipcRenderer.invoke(CHANNELS.clearRecentCapture, cutoff),
   verifySystemAudio: () => ipcRenderer.invoke(CHANNELS.verifySystemAudio),
   requestMicrophonePermission: () => ipcRenderer.invoke(CHANNELS.requestMicrophonePermission),
@@ -178,6 +177,13 @@ const edgeWidgetBridge: EdgeWidgetBridge = {
 }
 
 contextBridge.exposeInMainWorld('rememberWidget', edgeWidgetBridge)
+
+const meetingReminderBridge: MeetingReminderBridge = {
+  getState: () => ipcRenderer.invoke(MEETING_REMINDER_CHANNELS.getState),
+  onState: (listener) => subscription(MEETING_REMINDER_CHANNELS.stateChanged, listener),
+  act: (action) => ipcRenderer.invoke(MEETING_REMINDER_CHANNELS.act, action),
+}
+contextBridge.exposeInMainWorld('rememberMeetingReminder', meetingReminderBridge)
 
 const dictationBridge: DictationBridge = {
   getHistory: () => ipcRenderer.invoke(DICTATION_CHANNELS.getHistory),

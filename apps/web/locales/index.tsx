@@ -364,6 +364,9 @@ const english: Record<string, string> = {
   'Je agent mag {name} direct antwoorden vanuit de gekozen Wiki of het gekozen project.':
     'Your agent can reply directly to {name} using the selected Wiki or project.',
   Schermwidget: 'Screen widget',
+  Meetingherinnering: 'Meeting reminder',
+  'Vraagt om op te nemen wanneer een app je microfoon gaat gebruiken.':
+    'Asks to record when an app starts using your microphone.',
   'Vragen en gesprekken binnen handbereik aan de rand van je scherm.':
     'Questions and conversations at the edge of your screen.',
   'De instelling kon niet worden opgeslagen. Probeer opnieuw.': 'Could not save the setting. Try again.',

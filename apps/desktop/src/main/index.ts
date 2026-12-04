@@ -60,6 +60,7 @@ import {
 import { externalNavigationUrl } from './externalNavigation'
 import { migrateLegacyUserDataAt } from './legacyUserDataMigration'
 import { localText } from './localization'
+import { createMeetingReminder } from './meetingReminder'
 import {
   cancelNetworkRequests,
   isOfflineMode,
@@ -112,6 +113,7 @@ function notifyWorkerStateChanged() {
 const launchedAt = Date.now()
 let mainWindow: BrowserWindow | null = null
 let disposeEdgeWidget: (() => void) | null = null
+let disposeMeetingReminder: (() => void) | null = null
 let isQuitting = false
 let webServer: Server | null = null
 let rendererBaseUrl: string | null = null
@@ -499,6 +501,8 @@ const shutdownApplication = createAppShutdown({
     () => {
       disposeEdgeWidget?.()
       disposeEdgeWidget = null
+      disposeMeetingReminder?.()
+      disposeMeetingReminder = null
     },
     closePermissionGuide,
     disposeWikiCliServer,
@@ -623,14 +627,13 @@ async function startApplication() {
     await delay(1_000)
     if (isQuitting) return
     prewarmDictation()
-    disposeEdgeWidget ??= createEdgeWidget({
-      rendererUrl: webUrl,
-      openPath: (rendererPath) => {
-        pendingDeepLink = { kind: 'renderer', rendererPath }
-        showWindow()
-        openPendingDeepLinkInRenderer()
-      },
-    })
+    const openRendererPath = (rendererPath: string) => {
+      pendingDeepLink = { kind: 'renderer', rendererPath }
+      showWindow()
+      openPendingDeepLinkInRenderer()
+    }
+    disposeEdgeWidget ??= createEdgeWidget({ rendererUrl: webUrl, openPath: openRendererPath })
+    disposeMeetingReminder ??= createMeetingReminder({ rendererUrl: webUrl, openPath: openRendererPath })
     applyLaunchAtLoginSetting()
     void ensureCliAccess()
     recoverInterruptedAgentTrace(launchedAt)
