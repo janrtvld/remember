@@ -62,7 +62,7 @@ export function classifyAgentError(error: unknown) {
   if (/requires a newer version of Codex|upgrade to the latest app or CLI/i.test(errorText)) {
     return 'codex-update-required'
   }
-  if (/authenticate|authentication|not logged in|oauth session expired|unauthorized/i.test(errorText)) {
+  if (/authenticate|authentication|not logged in|oauth session expired|unauthorized|sign in again/i.test(errorText)) {
     return 'agent-auth-required'
   }
   if (/rate.?limit|quota|usage limit|too many requests/i.test(errorText)) return 'agent-rate-limited'
