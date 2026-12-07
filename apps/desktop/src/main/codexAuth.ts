@@ -1,65 +1,44 @@
 import { app, shell } from 'electron'
+import { z } from 'zod'
 import { type CodexAppServer, createCodexAppServer, initializeCodexServer } from './codexAppServer'
 import { codexModelCatalog } from './codexModelCatalog'
 import { codexProcessEnvironment } from './codexRuntime'
 import { isOfflineMode, requireNetworkAccess } from './networkAccess'
 
-type LoginSession = {
-  authUrl: string
-  loginId: string
-  server: CodexAppServer
-}
+const loginStartSchema = z.object({ authUrl: z.string().min(1), loginId: z.string().min(1) })
+const loginCompletedSchema = z.object({ success: z.boolean(), error: z.string().nullish() })
+
+type LoginSession = z.infer<typeof loginStartSchema> & { server: CodexAppServer; onSignedIn: () => void }
 
 let loginSession: LoginSession | null = null
 
-export async function openCodexChatGptLogin(executable: string) {
+export async function openCodexChatGptLogin(executable: string, onSignedIn: () => void) {
   requireNetworkAccess()
-  if (loginSession && !loginSession.server.isClosed()) {
-    requireNetworkAccess()
-    await shell.openExternal(loginSession.authUrl)
-    return
-  }
+  if (loginSession && !loginSession.server.isClosed()) return shell.openExternal(loginSession.authUrl)
 
   const server = await startCodexAppServer(executable, handleNotification, () => {
     if (loginSession?.server === server) loginSession = null
   })
-  let loginId: string | null = null
   try {
     requireNetworkAccess()
-    const result = asObject(
-      await server.request('account/login/start', {
-        type: 'chatgpt',
-      })
-    )
-    const authUrl = typeof result.authUrl === 'string' ? result.authUrl : null
-    loginId = typeof result.loginId === 'string' ? result.loginId : null
-    if (!authUrl || !loginId) throw new Error('codex-login-url-missing')
-
-    loginSession = { authUrl, loginId, server }
+    const start = loginStartSchema.parse(await server.request('account/login/start', { type: 'chatgpt' }))
+    loginSession = { ...start, server, onSignedIn }
     requireNetworkAccess()
-    await shell.openExternal(authUrl)
+    await shell.openExternal(start.authUrl)
   } catch (error) {
-    if (loginSession?.server === server) loginSession = null
-    if (loginId && !isOfflineMode()) {
-      await server.request('account/login/cancel', { loginId }).catch(() => undefined)
-    }
-    server.close()
+    if (loginSession?.server === server) await cancelCodexChatGptLogin()
+    else server.close()
     throw error
   }
 }
 
-export function cancelCodexChatGptLogin() {
+export async function cancelCodexChatGptLogin() {
   const session = loginSession
   loginSession = null
-  if (!session) return Promise.resolve()
-  if (isOfflineMode()) {
-    session.server.close()
-    return Promise.resolve()
-  }
-  return session.server
-    .request('account/login/cancel', { loginId: session.loginId })
-    .catch(() => undefined)
-    .finally(() => session.server.close())
+  if (!session) return
+  if (!isOfflineMode())
+    await session.server.request('account/login/cancel', { loginId: session.loginId }).catch(() => {})
+  session.server.close()
 }
 
 function handleNotification(method: string, params: unknown) {
@@ -68,9 +47,9 @@ function handleNotification(method: string, params: unknown) {
   const session = loginSession
   loginSession = null
   if (!session) return
-
-  const result = asObject(params)
-  if (result.success !== true && result.error) console.warn(`[codex-auth] ${String(result.error)}`)
+  const result = loginCompletedSchema.safeParse(params)
+  if (result.success && result.data.success) session.onSignedIn()
+  else console.warn('[codex-auth] login did not complete', result.data?.error ?? result.error?.message)
   session.server.close()
 }
 
@@ -89,8 +68,4 @@ export async function startCodexAppServer(
     server.close()
     throw error
   }
-}
-
-function asObject(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }

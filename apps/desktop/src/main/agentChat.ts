@@ -1,113 +1,67 @@
 import type { AgentProvider } from '@remember/shared'
+import { z } from 'zod'
 
-const DESKTOP_APPS: Record<AgentProvider, { bundleId: string }> = {
-  codex: {
-    bundleId: 'com.openai.codex',
-  },
-  claude: {
-    bundleId: 'com.anthropic.claudefordesktop',
-  },
+const DESKTOP_BUNDLE_IDS: Record<AgentProvider, string> = {
+  codex: 'com.openai.codex',
+  claude: 'com.anthropic.claudefordesktop',
 }
 
-export type AgentChatRuntime = {
-  commandPath: string
-  dataDirectory: string
-  isolated: boolean
-  taskPrompt?: string
-  mcpServerName?: string
-}
+const agentChatInputSchema = z.union([
+  z
+    .strictObject({ provider: z.enum(['codex', 'claude']), query: z.string().trim().min(1) })
+    .transform(({ provider, query }) => ({ kind: 'query' as const, provider, query: query.slice(0, 20_000) })),
+  z
+    .strictObject({ provider: z.literal('codex'), workItemId: z.string().trim().min(1).max(200) })
+    .transform(({ provider, workItemId }) => ({ kind: 'workItem' as const, provider, workItemId })),
+])
 
-type AgentChatIntent = { provider: AgentProvider } & (
-  | { kind: 'query'; query: string }
-  | { kind: 'workItem'; workItemId: string }
-)
+const rememberMcpServerSchema = z.object({
+  disabled: z.boolean().optional(),
+  type: z.literal('stdio').optional(),
+  command: z.string(),
+  args: z.tuple([z.literal('mcp')]),
+  env: z.object({ REMEMBER_DATA_DIR: z.string().optional() }).optional(),
+})
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+export type AgentChatIntent = z.output<typeof agentChatInputSchema>
 
-function escapeAppleScriptString(value: string) {
-  return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
-}
+export type AgentChatProfile = { commandPath: string; dataDirectory: string; isolated: boolean }
+
+export type AgentChatQuery =
+  | { provider: 'claude'; query: string; mcpServerName: string; dataDirectory: string }
+  | { provider: 'codex'; query: string; scopedProfile: AgentChatProfile | null }
 
 export function parseAgentChatInput(input: unknown): AgentChatIntent | null {
-  if (!isRecord(input) || Object.keys(input).some((key) => !['provider', 'query', 'workItemId'].includes(key)))
-    return null
-  if (input.provider !== 'codex' && input.provider !== 'claude') return null
-  if (input.workItemId !== undefined) {
-    if (
-      input.provider !== 'codex' ||
-      input.query !== undefined ||
-      typeof input.workItemId !== 'string' ||
-      !input.workItemId.trim() ||
-      input.workItemId.length > 200
-    )
-      return null
-    return { provider: 'codex', kind: 'workItem', workItemId: input.workItemId }
-  }
-  if (typeof input.query !== 'string') return null
-
-  const query = input.query.trim().slice(0, 20_000)
-  if (!query) return null
-  return { provider: input.provider, kind: 'query', query }
+  return agentChatInputSchema.safeParse(input).data ?? null
 }
 
-function shellQuote(value: string) {
-  return `'${value.replaceAll("'", "'\\''")}'`
+export function agentChatPrompt(chat: AgentChatQuery) {
+  if (chat.provider === 'claude')
+    return `Use the connected Remember MCP server ${JSON.stringify(chat.mcpServerName)}. First call its remember_status tool and verify dataDirectory is ${JSON.stringify(chat.dataDirectory)}. If it differs or this server is unavailable, stop and ask me to connect the correct Remember profile; do not fall back to another server. Retrieve only context relevant to this question: ${chat.query}`
+  if (!chat.scopedProfile) return `$remember ${chat.query}`
+  const { commandPath, dataDirectory } = chat.scopedProfile
+  const cli = `REMEMBER_AGENT=codex REMEMBER_DATA_DIR=${shellQuote(dataDirectory)} ${shellQuote(commandPath)}`
+  return `Use only this Remember CLI/profile prefix for lookups: ${cli}. Do not fall back to another Remember profile. ${chat.query}`
 }
 
-function scopedCli(runtime: AgentChatRuntime, provider: AgentProvider) {
-  return `REMEMBER_AGENT=${provider} REMEMBER_DATA_DIR=${shellQuote(runtime.dataDirectory)} ${shellQuote(runtime.commandPath)}`
-}
-
-function mcpScope(runtime?: AgentChatRuntime) {
-  const server = JSON.stringify(runtime?.mcpServerName ?? 'remember')
-  return (
-    `Use the connected Remember MCP server ${server}.` +
-    (runtime
-      ? ` First call its remember_status tool and verify dataDirectory is ${JSON.stringify(runtime.dataDirectory)}. If it differs or this server is unavailable, stop and ask me to connect the correct Remember profile; do not fall back to another server.`
-      : '')
-  )
-}
-
-export function normalizeAgentChatInput(input: unknown, runtime?: AgentChatRuntime) {
-  const intent = parseAgentChatInput(input)
-  if (!intent) return null
-  if (intent.kind === 'workItem')
-    return runtime?.taskPrompt ? { provider: intent.provider, prompt: runtime.taskPrompt } : null
-  if (intent.kind !== 'query') return null
-  return {
-    provider: intent.provider,
-    prompt:
-      intent.provider === 'claude'
-        ? `${mcpScope(runtime)} Retrieve only context relevant to this question: ${intent.query}`
-        : runtime?.isolated
-          ? `Use only this Remember CLI/profile prefix for lookups: ${scopedCli(runtime, intent.provider)}. Do not fall back to another Remember profile. ${intent.query}`
-          : `$remember ${intent.query}`,
-  }
-}
-
-export function matchingRememberMcpServer(config: unknown, runtime: AgentChatRuntime): string | null {
-  if (!isRecord(config) || !isRecord(config.mcpServers)) return null
-  const matches = Object.entries(config.mcpServers).filter(([, server]) => {
-    if (!isRecord(server) || server.disabled === true) return false
-    if (server.type !== undefined && server.type !== 'stdio') return false
-    if (server.command !== runtime.commandPath) return false
-    if (!Array.isArray(server.args) || server.args.length !== 1 || server.args[0] !== 'mcp') return false
-    if (server.env !== undefined && !isRecord(server.env)) return false
-    const dataDirectory = isRecord(server.env) ? server.env.REMEMBER_DATA_DIR : undefined
-    return dataDirectory === undefined || dataDirectory === runtime.dataDirectory
+export function matchingRememberMcpServer(config: unknown, profile: AgentChatProfile): string | null {
+  const servers = z.object({ mcpServers: z.record(z.string(), z.unknown()) }).safeParse(config).data?.mcpServers ?? {}
+  const names = Object.entries(servers).flatMap(([name, value]) => {
+    const server = rememberMcpServerSchema.safeParse(value).data
+    const dataDirectory = server?.env?.REMEMBER_DATA_DIR ?? profile.dataDirectory
+    const matches = server && !server.disabled && server.command === profile.commandPath
+    return matches && dataDirectory === profile.dataDirectory ? [name] : []
   })
-  const preferredName = runtime.isolated ? 'remember-dev' : 'remember'
-  return matches.find(([name]) => name === preferredName)?.[0] ?? matches[0]?.[0] ?? null
+  const preferredName = profile.isolated ? 'remember-dev' : 'remember'
+  return names.find((name) => name === preferredName) ?? names[0] ?? null
 }
 
 export function buildDesktopChatAppleScript(provider: AgentProvider) {
-  const app = DESKTOP_APPS[provider]
-  return `tell application id "${escapeAppleScriptString(app.bundleId)}" to activate
+  const bundleId = DESKTOP_BUNDLE_IDS[provider]
+  return `tell application id "${bundleId}" to activate
 delay 0.8
 tell application "System Events"
-  set agentProcess to first application process whose bundle identifier is "${escapeAppleScriptString(app.bundleId)}"
+  set agentProcess to first application process whose bundle identifier is "${bundleId}"
   tell agentProcess
     set frontmost to true
     keystroke "n" using command down
@@ -117,4 +71,8 @@ tell application "System Events"
     key code 36
   end tell
 end tell`
+}
+
+function shellQuote(value: string) {
+  return `'${value.replaceAll("'", "'\\''")}'`
 }

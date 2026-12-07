@@ -3,7 +3,6 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { setImmediate as yieldToMainLoop } from 'node:timers/promises'
 import {
-  type AgentSetup,
   type AgentTraceDiagnostic,
   type CapturePauseInput,
   type CapturePauseSource,
@@ -33,7 +32,7 @@ import {
   searchRemember,
 } from '@remember/shared'
 import { app, type BrowserWindow, dialog, ipcMain, powerMonitor, shell, systemPreferences } from 'electron'
-import { checkAgent } from '../agent'
+import { checkAgent, getAgentStatuses, onAgentStatusChange, requireAgentSignIn } from '../agent'
 import { agentActivityEvidence } from '../agentActivityEvidence'
 import { buildWorkItemAgentContext } from '../agentKnowledgeContext'
 import { getAgentLearningPolicyToken, latestAgentLearningEventAt, readAgentLearningEvents } from '../agentLearning'
@@ -117,7 +116,7 @@ import {
   creditActiveInterval,
   currentActiveDuration,
 } from './activeDuration'
-import { agentErrorDetail, classifyAgentError } from './agentErrors'
+import { agentErrorDetail, classifyAgentError, isAgentSignInError } from './agentErrors'
 import { shutdownAgentProcesses } from './agentProcessLifecycle'
 import { agentContextUsed, memoryInsights } from './agentRunTrace'
 import type { AmbientEvidenceKind } from './ambientTaskStore'
@@ -346,12 +345,6 @@ let isDisposed = false
 const deferredSessionIds = new Set<string>()
 const speechActivityIntervals = new Map<string, ActiveInterval[]>()
 const contextCompactor = new ContextSnapshotCompactor()
-let agentSetup: DailyReviewState['agent'] = {
-  provider: 'codex',
-  status: 'checking',
-  executable: null,
-  detail: null,
-}
 const dayRefreshQueue = createDayRefreshQueue(performDayRefresh)
 let dataDeletionEpoch = 0
 const sessionDeletionEpochs = new Map<string, number>()
@@ -509,8 +502,7 @@ function buildState(): DailyReviewState {
     accessibilityPermission,
     inputMonitoringPermission,
     restartRequired,
-    agent: agentSetup,
-    claudeCliAvailable: agentSetup.provider === 'claude' && agentSetup.status === 'ready',
+    agents: getAgentStatuses(),
     error: errorCode,
   }
 }
@@ -549,7 +541,8 @@ function shouldRunAudioEngines(): boolean {
 }
 
 async function refreshAgentStatus(): Promise<void> {
-  agentSetup = await checkAgent()
+  const { defaultAgentProvider, dayAnalysisProvider } = getSettings()
+  await Promise.all([...new Set([defaultAgentProvider, dayAnalysisProvider ?? defaultAgentProvider])].map(checkAgent))
 }
 
 async function refreshPermissionStatuses(): Promise<void> {
@@ -578,6 +571,10 @@ async function refreshPermissionStatuses(): Promise<void> {
     errorCode = null
   }
 }
+
+onAgentStatusChange(() => {
+  if (!isDisposed && !isDisposing) emitState()
+})
 
 function emitState(): void {
   const state = buildState()
@@ -625,7 +622,7 @@ export function currentProactivePolicyToken() {
     !settings.cloudAnalysisConsent ||
     !settings.liveTaskUpdates ||
     settings.dayAnalysisProvider !== 'codex' ||
-    (!usesDaySyncProactivity() && (agentSetup.provider !== 'codex' || agentSetup.status !== 'ready'))
+    (!usesDaySyncProactivity() && getAgentStatuses().codex !== 'ready')
   )
     return null
   return JSON.stringify({
@@ -696,14 +693,14 @@ function startProactiveContextWorker() {
       const state = getProactiveConversationAttention()
       return {
         ...state,
-        available: state.available && agentSetup.provider === 'codex' && agentSetup.status === 'ready',
+        available: state.available && getAgentStatuses().codex === 'ready',
       }
     },
     conversation: () => {
       const state = getProactiveConversationState()
       return {
         ...state,
-        available: state.available && agentSetup.provider === 'codex' && agentSetup.status === 'ready',
+        available: state.available && getAgentStatuses().codex === 'ready',
       }
     },
     analyze: async (evidence, items, conversation, signal) => {
@@ -2981,7 +2978,8 @@ async function performDayRefresh(sessionId: string, reason: DayRefreshReason, la
     console.error('[day] refresh failed', error)
     const failedAt = Date.now()
     const errorCode = classifyAgentError(error)
-    reportAgentFailure({ error, errorCode, provider, reason, diagnostics: traceDiagnostics })
+    if (isAgentSignInError(errorCode)) requireAgentSignIn(provider)
+    else reportAgentFailure({ error, errorCode, provider, reason, diagnostics: traceDiagnostics })
     const failureDetail = agentErrorDetail(error, errorCode)
     if (failureDetail) traceLogs.push({ timestamp: failedAt, message: `Agentdetail: ${failureDetail}` })
     updateSession(sessionId, (candidate) => ({
@@ -3152,11 +3150,7 @@ async function refreshDayIfAvailable(sessionId: string, reason: DayRefreshReason
   const settings = getSettings()
   if (!settings.frequentDayRefresh && (reason === 'downtime' || reason === 'active-interval')) return 'skipped' as const
   if (!settings.dayAnalysisProvider) return 'skipped' as const
-  if (
-    !settings.cloudAnalysisConsent ||
-    agentSetup.provider !== settings.dayAnalysisProvider ||
-    agentSetup.status !== 'ready'
-  ) {
+  if (!settings.cloudAnalysisConsent || getAgentStatuses()[settings.dayAnalysisProvider] !== 'ready') {
     return 'skipped' as const
   }
   const day = sessions.find((candidate) => candidate.id === sessionId)
@@ -4709,9 +4703,8 @@ export function resumeDailyReview(): Promise<DailyReviewState> {
   return resumeAllCapture()
 }
 
-export async function refreshDailyReviewSetup(nextAgentSetup?: AgentSetup): Promise<void> {
-  if (nextAgentSetup) agentSetup = nextAgentSetup
-  else await refreshAgentStatus()
+export async function refreshDailyReviewSetup(): Promise<void> {
+  await refreshAgentStatus()
   if (
     !getSettings().audioCaptureEnabled &&
     status === 'error' &&

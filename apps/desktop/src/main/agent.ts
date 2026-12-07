@@ -3,16 +3,16 @@ import { accessSync, constants } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { AgentProvider, AgentSetup } from '@remember/shared'
+import type { AgentProvider, AgentStatus, AgentStatuses } from '@remember/shared'
 import { app, clipboard } from 'electron'
 import {
-  type AgentChatRuntime,
+  type AgentChatIntent,
+  agentChatPrompt,
   buildDesktopChatAppleScript,
   matchingRememberMcpServer,
-  normalizeAgentChatInput,
   parseAgentChatInput,
 } from './agentChat'
-import { resolveAgentProcessCommand, selectAgentStatusProbe } from './agentPaths'
+import { type AgentCommandResult, agentStatus } from './agentPaths'
 import { getWorkItemAgentExecution } from './agentProjects'
 import { resolveClaudeMcpSetupPaths } from './claudeMcpSetupFiles'
 import { bundledClaudeExecutable, claudeProcessEnvironment } from './claudeRuntime'
@@ -22,182 +22,170 @@ import { bundledCodexExecutable, codexProcessEnvironment } from './codexRuntime'
 import { buildCodexWorkerHandoffPrompt } from './codexWorkerHandoff'
 import { terminateAgentProcess, trackAgentCancellation, trackAgentProcess } from './dailyReview/agentProcessLifecycle'
 import { getEvidenceStore } from './dailyReview/evidenceRepository'
-import { isOfflineMode, OFFLINE_MODE_ERROR, requireNetworkAccess } from './networkAccess'
+import { isOfflineMode, requireNetworkAccess } from './networkAccess'
 import { getSettings } from './settings'
 
-const selectedAgentExecutables = new Map<AgentProvider, string>()
+// The Codex status command only sees that a login file exists, not that its token was rejected.
+const rejectedAgentLogins = new Set<AgentProvider>()
+const agentStatuses: AgentStatuses = { claude: 'checking', codex: 'checking' }
+let notifyStatusChange = () => {}
 
-function executableCandidates(provider: AgentProvider) {
-  const executable = provider === 'codex' ? bundledCodexExecutable() : bundledClaudeExecutable()
-  return executable ? [executable] : []
+export function getAgentStatuses(): Readonly<AgentStatuses> {
+  return agentStatuses
+}
+
+export function onAgentStatusChange(listener: () => void) {
+  notifyStatusChange = listener
+}
+
+function setAgentStatus(provider: AgentProvider, status: AgentStatus) {
+  if (agentStatuses[provider] === status) return status
+  agentStatuses[provider] = status
+  notifyStatusChange()
+  return status
+}
+
+export function requireAgentSignIn(provider: AgentProvider) {
+  rejectedAgentLogins.add(provider)
+  setAgentStatus(provider, 'signed-out')
 }
 
 export function findAgentExecutable(provider = getSettings().defaultAgentProvider) {
-  const selectedExecutable = selectedAgentExecutables.get(provider)
-  if (selectedExecutable && isExecutable(selectedExecutable)) return selectedExecutable
-
-  for (const candidate of executableCandidates(provider)) {
-    if (isExecutable(candidate)) return candidate
-  }
-  return null
-}
-
-function isExecutable(candidate: string) {
+  const executable = provider === 'codex' ? bundledCodexExecutable() : bundledClaudeExecutable()
   try {
-    accessSync(candidate, constants.X_OK)
-    return true
+    if (executable) accessSync(executable, constants.X_OK)
+    return executable
   } catch {
-    return false
+    return null
   }
 }
 
-function runStatus(executable: string, provider: AgentProvider) {
-  const args = provider === 'claude' ? ['auth', 'status', '--json'] : ['login', 'status']
-  return runAgentCommand(executable, provider, args, 5_000)
-}
-
-async function runAgentCommand(executable: string, provider: AgentProvider, args: string[], timeoutMs: number) {
-  const homeDirectory = app.getPath('home')
+async function runAgentCommand(provider: AgentProvider, args: readonly string[], timeoutMs: number) {
+  const executable = findAgentExecutable(provider)
+  if (!executable) throw new Error(`${provider}-runtime-missing`)
   const environment = await (provider === 'codex'
     ? codexProcessEnvironment(executable)
     : claudeProcessEnvironment(executable))
   requireNetworkAccess()
-  const command = resolveAgentProcessCommand(executable, args, homeDirectory, environment)
-  return new Promise<{ code: number | null; output: string }>((resolve) => {
+  return new Promise<AgentCommandResult>((resolve) => {
     const child = trackAgentProcess(
-      spawn(command.executable, command.arguments, {
-        detached: true,
-        env: environment,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
+      spawn(executable, args, { detached: true, env: environment, stdio: ['ignore', 'pipe', 'pipe'] })
     )
     const output: Buffer[] = []
-    let settled = false
-    const finish = (code: number | null, detail?: string) => {
-      if (settled) return
-      settled = true
+    const finish = (code: number | null) => {
       clearTimeout(timeout)
-      const processOutput = Buffer.concat(output).toString('utf8').trim()
-      resolve({ code, output: [processOutput, detail].filter(Boolean).join('\n') })
+      resolve(
+        code === null ? { kind: 'failed' } : { kind: 'exited', code, output: Buffer.concat(output).toString('utf8') }
+      )
     }
-    const timeout = setTimeout(() => {
-      terminateAgentProcess(child)
-      finish(null, 'Agent command timed out.')
-    }, timeoutMs)
+    const timeout = setTimeout(() => terminateAgentProcess(child), timeoutMs)
     child.stdout.on('data', (chunk: Buffer) => output.push(chunk))
     child.stderr.on('data', (chunk: Buffer) => output.push(chunk))
-    child.on('error', (error) => finish(null, error.message))
-    child.on('close', (code) => finish(code))
+    child.on('error', () => finish(null))
+    child.on('close', finish)
   })
 }
 
-export async function checkAgent(provider = getSettings().defaultAgentProvider): Promise<AgentSetup> {
+export async function checkAgent(provider = getSettings().defaultAgentProvider): Promise<AgentStatus> {
   if (provider !== 'claude' && provider !== 'codex') throw new Error('invalid-agent-provider')
-  if (isOfflineMode()) {
-    return { provider, status: 'error', executable: findAgentExecutable(provider), detail: OFFLINE_MODE_ERROR }
-  }
-  const executables = executableCandidates(provider).filter(isExecutable)
-  if (!executables.length) return { provider, status: 'missing', executable: null, detail: null }
-
-  const probes = await Promise.all(
-    executables.map(async (executable) => ({ executable, ...(await runStatus(executable, provider)) }))
-  )
-  const selected = selectAgentStatusProbe(provider, probes)
-  if (!selected) return { provider, status: 'missing', executable: null, detail: null }
-  const authentication = selected.authentication
-  if (authentication !== 'unknown') selectedAgentExecutables.set(provider, selected.executable)
-  return {
+  if (!findAgentExecutable(provider)) return setAgentStatus(provider, 'missing')
+  if (isOfflineMode()) return setAgentStatus(provider, 'error')
+  const result = await runAgentCommand(
     provider,
-    status: authentication === 'authenticated' ? 'ready' : authentication === 'signed-out' ? 'signed-out' : 'error',
-    executable: selected.executable,
-    detail:
-      authentication === 'authenticated'
-        ? null
-        : selected.output || (provider === 'claude' ? 'Claude is niet gekoppeld.' : 'Codex is niet ingelogd.'),
-  }
+    provider === 'claude' ? ['auth', 'status', '--json'] : ['login', 'status'],
+    5_000
+  )
+  const status = agentStatus(provider, result)
+  return setAgentStatus(provider, status === 'ready' && rejectedAgentLogins.has(provider) ? 'signed-out' : status)
 }
 
 export async function openAgentLogin(provider = getSettings().defaultAgentProvider) {
   if (provider !== 'claude' && provider !== 'codex') throw new Error('invalid-agent-provider')
-  requireNetworkAccess()
-  const executable = findAgentExecutable(provider)
-  if (!executable) throw new Error(`${provider}-runtime-missing`)
   if (provider === 'codex') {
-    await openCodexChatGptLogin(executable)
-    return
+    const executable = findAgentExecutable(provider)
+    if (!executable) throw new Error('codex-runtime-missing')
+    return openCodexChatGptLogin(executable, () => {
+      void recheckSignIn('codex').catch((error) => console.error('[agent] could not check ChatGPT', error))
+    })
   }
-  const result = await runAgentCommand(executable, provider, ['auth', 'login', '--claudeai'], 10 * 60_000)
-  if (result.code !== 0) throw new Error(result.output || 'claude-login-failed')
+  await requireAgentCommand(provider, ['auth', 'login', '--claudeai'], 10 * 60_000, 'claude-login-failed')
+  await recheckSignIn(provider)
 }
 
 export async function logoutAgent(provider = getSettings().defaultAgentProvider) {
-  requireNetworkAccess()
   if (provider === 'codex') await cancelCodexChatGptLogin()
-  requireNetworkAccess()
-  const executable = findAgentExecutable(provider)
-  if (!executable) throw new Error(`${provider}-runtime-missing`)
-  const result = await runAgentCommand(
-    executable,
-    provider,
-    provider === 'claude' ? ['auth', 'logout'] : ['logout'],
-    10_000
-  )
-  if (result.code !== 0) throw new Error(result.output || `${provider}-logout-failed`)
+  const args = provider === 'claude' ? ['auth', 'logout'] : ['logout']
+  await requireAgentCommand(provider, args, 10_000, `${provider}-logout-failed`)
+  await recheckSignIn(provider)
+}
+
+function recheckSignIn(provider: AgentProvider) {
+  rejectedAgentLogins.delete(provider)
+  return checkAgent(provider)
+}
+
+async function requireAgentCommand(provider: AgentProvider, args: string[], timeoutMs: number, failure: string) {
+  const result = await runAgentCommand(provider, args, timeoutMs)
+  if (result.kind === 'exited' && result.code === 0) return
+  throw new Error((result.kind === 'exited' && result.output.trim()) || failure)
 }
 
 export async function openAgentChat(rawInput: unknown) {
   const intent = parseAgentChatInput(rawInput)
   if (!intent || process.platform !== 'darwin') return false
   requireNetworkAccess()
+  return pasteIntoDesktopChat(intent.provider, await agentChatPromptFor(intent))
+}
 
-  const cli = await getCliSetupStatus()
-  const runtime: AgentChatRuntime = {
-    commandPath: cli.commandPath,
-    dataDirectory: join(app.getPath('userData'), 'daily-review'),
-    isolated: !app.isPackaged && !!process.env.REMEMBER_USER_DATA_DIR,
-  }
-  if (!cli.commandInstalled && intent.kind !== 'workItem' && (intent.provider === 'claude' || runtime.isolated))
-    throw new Error('remember-agent-cli-unavailable')
-  if (intent.provider === 'claude') {
-    const paths = resolveClaudeMcpSetupPaths(homedir(), runtime.commandPath)
-    let configuration: unknown = null
-    try {
-      configuration = JSON.parse(await readFile(paths.config, 'utf8'))
-    } catch {
-      throw new Error('remember-agent-claude-profile-not-connected')
-    }
-    const mcpServerName = matchingRememberMcpServer(configuration, runtime)
-    if (!mcpServerName) throw new Error('remember-agent-claude-profile-not-connected')
-    runtime.mcpServerName = mcpServerName
-  }
+async function agentChatPromptFor(intent: AgentChatIntent) {
   if (intent.kind === 'workItem') {
     const item = getEvidenceStore().getWorkItem(intent.workItemId)
     if (!item) throw new Error('work-item-not-found')
     if (item.agentSessions.some((session) => session.status === 'running'))
       throw new Error('agent-work-item-already-running')
-    runtime.taskPrompt = buildCodexWorkerHandoffPrompt(
-      item,
-      getWorkItemAgentExecution(item.id, 'codex').workingDirectory
-    )
+    return buildCodexWorkerHandoffPrompt(item, getWorkItemAgentExecution(item.id, 'codex').workingDirectory)
   }
-  const input = normalizeAgentChatInput(rawInput, runtime)
-  if (!input) return false
+  const cli = await getCliSetupStatus()
+  const profile = {
+    commandPath: cli.commandPath,
+    dataDirectory: join(app.getPath('userData'), 'daily-review'),
+    isolated: !app.isPackaged && !!process.env.REMEMBER_USER_DATA_DIR,
+  }
+  if (!cli.commandInstalled && (intent.provider === 'claude' || profile.isolated))
+    throw new Error('remember-agent-cli-unavailable')
+  if (intent.provider === 'codex')
+    return agentChatPrompt({ provider: 'codex', query: intent.query, scopedProfile: profile.isolated ? profile : null })
+  const config = await readFile(resolveClaudeMcpSetupPaths(homedir(), cli.commandPath).config, 'utf8')
+    .then((text): unknown => JSON.parse(text))
+    .catch(() => null)
+  const mcpServerName = matchingRememberMcpServer(config, profile)
+  if (!mcpServerName) throw new Error('remember-agent-claude-profile-not-connected')
+  return agentChatPrompt({
+    provider: 'claude',
+    query: intent.query,
+    mcpServerName,
+    dataDirectory: profile.dataDirectory,
+  })
+}
 
+async function pasteIntoDesktopChat(provider: AgentProvider, prompt: string) {
   const previousClipboard = await clipboard.readText()
-  await clipboard.writeText(input.prompt)
+  await clipboard.writeText(prompt)
   return new Promise<boolean>((resolve) => {
     const abortController = new AbortController()
     const releaseCancellation = trackAgentCancellation(() => abortController.abort())
     execFile(
       '/usr/bin/osascript',
-      ['-e', buildDesktopChatAppleScript(input.provider)],
+      ['-e', buildDesktopChatAppleScript(provider)],
       { timeout: 8_000, signal: abortController.signal },
       (error) => {
         releaseCancellation()
         void (async () => {
-          if ((await clipboard.readText()) === input.prompt) await clipboard.writeText(previousClipboard)
-          resolve(!error)
-        })().catch(() => resolve(false))
+          if ((await clipboard.readText()) === prompt) await clipboard.writeText(previousClipboard)
+        })().then(
+          () => resolve(!error),
+          () => resolve(false)
+        )
       }
     )
   })

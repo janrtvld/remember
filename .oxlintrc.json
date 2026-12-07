@@ -18,5 +18,41 @@
     "**/dist/**",
     "**/.remember-dev-electron/**",
     "**/.remember-electron-qa/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "apps/desktop/src/main/agent.ts",
+        "apps/desktop/src/main/agentChat.ts",
+        "apps/desktop/src/main/agentPaths.ts",
+        "apps/desktop/src/main/agentVersion.ts",
+        "apps/desktop/src/main/codexAuth.ts",
+        "apps/desktop/src/main/codexRuntime.ts",
+        "apps/desktop/src/main/claudeRuntime.ts",
+        "apps/desktop/src/main/dailyReview/agentErrors.ts",
+        "apps/web/components/agentSetupPresentation.ts"
+      ],
+      "rules": {
+        "typescript/no-explicit-any": "error",
+        "typescript/no-non-null-assertion": "error",
+        "typescript/consistent-type-assertions": [
+          "error",
+          {
+            "assertionStyle": "never"
+          }
+        ],
+        "eslint/no-useless-catch": "error",
+        "eslint/no-empty": "error",
+        "eslint/no-unreachable": "error",
+        "eslint/no-constant-condition": "error",
+        "eslint/no-nested-ternary": "error",
+        "eslint/no-console": [
+          "error",
+          {
+            "allow": ["warn", "error"]
+          }
+        ]
+      }
+    }
   ]
 }

@@ -24,7 +24,7 @@ import {
   type AgentProvider,
   type AgentRunContextCategory,
   type AgentRunTrace,
-  type AgentSetup,
+  type AgentStatus,
   type AgentTraceAction,
   type AgentTraceEvent,
   CLAUDE_ANALYSIS_EFFORTS,
@@ -664,14 +664,14 @@ function FrequentDayRefreshSetting() {
   )
 }
 
-function AgentConnectionSetting({ agent, provider }: { agent: AgentSetup | null; provider: AgentProvider }) {
+function AgentConnectionSetting({ provider }: { provider: AgentProvider }) {
   const local = useLocalBridge()
   const { locale, t } = useI18n()
   const [pendingAction, setPendingAction] = useState<'sign-in' | 'check' | 'disconnect' | null>(null)
   const [reconnectError, setReconnectError] = useState(false)
   const busy = pendingAction !== null
   const providerName = provider === 'codex' ? 'ChatGPT' : 'Claude'
-  const status = agent?.provider === provider ? agent.status : null
+  const status = local.state?.agents[provider] ?? null
   const presentation = agentSetupPresentation(provider, status, busy, locale)
   const offlineMode = local.settings?.offlineMode === true
 
@@ -683,11 +683,9 @@ function AgentConnectionSetting({ agent, provider }: { agent: AgentSetup | null;
     try {
       if (action === 'disconnect') await window.remember.logoutAgent()
       else if (action === 'sign-in') await window.remember.openAgentLogin(provider)
-      if (provider !== local.settings?.defaultAgentProvider) await local.refreshAgent(provider)
-      await local.refresh()
+      else await window.remember.checkAgent(provider)
     } catch {
       if (action === 'sign-in') setReconnectError(true)
-      await local.refresh().catch(() => undefined)
     } finally {
       setPendingAction(null)
     }
@@ -743,7 +741,7 @@ function AgentConnectionSetting({ agent, provider }: { agent: AgentSetup | null;
             {t('Opnieuw verbinden mislukt. Probeer het opnieuw.')}
           </span>
         ) : (
-          agentConnectionDescription(provider, agent, offlineMode, t)
+          agentConnectionDescription(provider, status, offlineMode, t)
         )
       }
     >
@@ -845,34 +843,26 @@ function ClaudeMcpControl() {
 
 function agentConnectionDescription(
   provider: LocalSettings['defaultAgentProvider'],
-  agent: AgentSetup | null,
+  status: AgentStatus | null,
   offlineMode: boolean,
   t: ReturnType<typeof useI18n>['t']
 ) {
   if (offlineMode) return t('Gepauzeerd zolang Offline mode aanstaat.')
-  const status = agent?.provider === provider ? agent.status : null
+  const name = provider === 'codex' ? 'ChatGPT' : 'Claude'
   if (status === 'signed-out') {
     return (
       <span className="inline-flex items-center gap-1.5 text-amber-700" role="status">
         <IconExclamationTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-        {t('Verbind {provider} opnieuw om de verwerking te hervatten.', {
-          provider: provider === 'codex' ? 'ChatGPT' : 'Claude',
-        })}
+        {t('Verbind {provider} opnieuw om de verwerking te hervatten.', { provider: name })}
       </span>
     )
   }
-  if (provider === 'codex') {
-    if (status === 'ready')
-      return t('Remember gebruikt je gekoppelde ChatGPT-account om kennis en je werkdag te verwerken.')
-    if (status === 'missing') return t('De ingebouwde ChatGPT-verbinding is niet beschikbaar.')
-    if (status === 'error') return t('De ChatGPT-verbinding kon niet worden gecontroleerd.')
-    return t('ChatGPT-verbinding controleren…')
-  }
-  if (status === 'ready')
-    return t('Remember gebruikt je gekoppelde Claude-account. Anthropic kan hiervoor usage credits gebruiken.')
-  if (status === 'missing') return t('De ingebouwde Claude-verbinding is niet beschikbaar.')
-  if (status === 'error') return t('De Claude-verbinding kon niet worden gecontroleerd.')
-  return t('Claude-verbinding controleren…')
+  if (status === 'missing') return t('De ingebouwde {provider}-verbinding is niet beschikbaar.', { provider: name })
+  if (status === 'error') return t('De {provider}-verbinding kon niet worden gecontroleerd.', { provider: name })
+  if (status !== 'ready') return t('{provider}-verbinding controleren…', { provider: name })
+  return provider === 'codex'
+    ? t('Remember gebruikt je gekoppelde ChatGPT-account om kennis en je werkdag te verwerken.')
+    : t('Remember gebruikt je gekoppelde Claude-account. Anthropic kan hiervoor usage credits gebruiken.')
 }
 
 function AnalysisAgentSettings() {
@@ -893,7 +883,7 @@ function AnalysisAgentSettings() {
         .catch(() => undefined)
     }
     refreshModels()
-    if (local.settings.offlineMode || local.agent?.status === 'signed-out')
+    if (local.settings.offlineMode || local.state?.agents.codex === 'signed-out')
       return () => {
         active = false
       }
@@ -904,7 +894,7 @@ function AnalysisAgentSettings() {
       window.removeEventListener('focus', refreshModels)
       window.clearInterval(interval)
     }
-  }, [local.settings?.defaultAgentProvider, local.settings?.offlineMode, local.agent?.status])
+  }, [local.settings?.defaultAgentProvider, local.settings?.offlineMode, local.state?.agents.codex])
 
   if (!local.settings) return null
   const settings = local.settings
@@ -929,7 +919,6 @@ function AnalysisAgentSettings() {
   const providerLabel = isCodex ? 'ChatGPT' : 'Claude'
   const otherProvider =
     settings.dayAnalysisProvider !== settings.defaultAgentProvider ? settings.dayAnalysisProvider : null
-  const otherAgent = otherProvider ? local.agentConnections[otherProvider] : null
   const analysisModels = isCodex
     ? [...new Set([...codexModels.map((model) => model.model), settings.codexAnalysisModel])]
     : CLAUDE_ANALYSIS_MODELS
@@ -955,13 +944,9 @@ function AnalysisAgentSettings() {
           }
         />
       </AgentSettingItem>
-      <AgentConnectionSetting
-        key={settings.defaultAgentProvider}
-        agent={local.agent}
-        provider={settings.defaultAgentProvider}
-      />
-      {otherProvider && otherAgent?.status === 'signed-out' ? (
-        <AgentConnectionSetting key={otherProvider} agent={otherAgent} provider={otherProvider} />
+      <AgentConnectionSetting key={settings.defaultAgentProvider} provider={settings.defaultAgentProvider} />
+      {otherProvider && local.state?.agents[otherProvider] === 'signed-out' ? (
+        <AgentConnectionSetting key={otherProvider} provider={otherProvider} />
       ) : null}
       {!isCodex ? <ClaudeMcpControl /> : null}
       <AgentSettingItem

@@ -1651,12 +1651,7 @@ export function hasCompletedOnboarding(settings: LocalSettings): boolean {
   )
 }
 
-export interface AgentSetup {
-  provider: AgentProvider
-  status: AgentStatus
-  executable: string | null
-  detail: string | null
-}
+export type AgentStatuses = Record<AgentProvider, AgentStatus>
 
 export interface CliSetupStatus {
   installed: boolean
@@ -1704,8 +1699,7 @@ export interface CaptureState {
   contextCaptureLastEventAt: number | null
   settingsHealth: SettingsHealth
   restartRequired: boolean
-  agent: AgentSetup
-  claudeCliAvailable: boolean
+  agents: AgentStatuses
   error: string | null
 }
 
@@ -1822,7 +1816,7 @@ export interface RememberBridge {
   resetPermissionsForDevelopment: () => Promise<boolean>
   resetAllData: () => Promise<boolean>
   getCodexModels: () => Promise<CodexModel[]>
-  checkAgent: (provider?: AgentProvider) => Promise<AgentSetup>
+  checkAgent: (provider?: AgentProvider) => Promise<AgentStatus>
   openAgentLogin: (provider?: AgentProvider) => Promise<void>
   logoutAgent: () => Promise<void>
   getContextImportPreview: () => Promise<ContextImportPreview>

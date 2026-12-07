@@ -7,7 +7,6 @@ import { installRendererErrorReporting } from '@internal/lib/errorReporting'
 import { getRememberBridge } from '@internal/lib/rememberBridge'
 import type {
   AgentProvider,
-  AgentSetup,
   CaptureState,
   CreateLocalWikiSpaceInput,
   CreateWikiPageInput,
@@ -47,9 +46,6 @@ type LocalBridgeContextValue = {
   acceptDaySnapshot: (snapshot: DaySnapshot) => void
   workItems: WorkItem[]
   settings: LocalSettings | null
-  agent: AgentSetup | null
-  agentConnections: Partial<Record<AgentProvider, AgentSetup>>
-  refreshAgent: (provider?: AgentProvider) => Promise<void>
   wiki: WikiPage[]
   wikiBySpace: Record<string, WikiPage[]>
   wikiOverview: WikiOverview | null
@@ -133,8 +129,6 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
   const workItemUpdatesRef = useRef(new Map<string, number>())
   const workItemReadRef = useRef(0)
   const [settings, setSettings] = useState<LocalSettings | null>(null)
-  const [agentConnections, setAgentConnections] = useState<Partial<Record<AgentProvider, AgentSetup>>>({})
-  const agent = agentConnections[settings?.defaultAgentProvider ?? 'codex'] ?? null
   const [wikiBySpace, setWikiBySpace] = useState<Record<string, WikiPage[]>>({})
   const [wikiOverview, setWikiOverview] = useState<WikiOverview | null>(null)
   const wikiCacheAccessRef = useRef(createWikiCacheAccess())
@@ -193,16 +187,6 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
     if (!bridge) throw new Error('Remember bridge is not available')
     return bridge
   }, [bridge])
-
-  const acceptAgent = useCallback((nextAgent: AgentSetup) => {
-    setAgentConnections((current) => ({ ...current, [nextAgent.provider]: nextAgent }))
-  }, [])
-  const refreshAgent = useCallback(
-    async (provider?: AgentProvider) => {
-      acceptAgent(await requireBridge().checkAgent(provider))
-    },
-    [acceptAgent, requireBridge]
-  )
 
   const beginDataLoad = useCallback((resource: LocalDataResource) => {
     setDataLoadStatus((current) => (current[resource] === 'ready' ? current : { ...current, [resource]: 'loading' }))
@@ -350,24 +334,11 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
       refreshDays(),
       refreshWorkItems(),
       bootstrapOperation,
-      bridge
-        .checkAgent()
-        .then(acceptAgent)
-        .catch(async () => {
-          const nextSettings = await settingsPromise.catch(() => null)
-          acceptAgent({
-            provider: nextSettings?.defaultAgentProvider ?? 'codex',
-            status: 'error',
-            executable: null,
-            detail: 'De agentstatus kon niet worden gecontroleerd.',
-          })
-        }),
       wikiOperation,
       bridge.getUpdateState().then(acceptUpdate),
     ]
     await Promise.allSettled(operations)
   }, [
-    acceptAgent,
     acceptWikiOverview,
     acceptWikiPages,
     acceptState,
@@ -680,49 +651,20 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
     }
   }, [acceptDayChanges, acceptState, acceptUpdate, bridge, refresh, refreshMemory])
 
-  const analysisProvider = settings?.dayAnalysisProvider ?? settings?.defaultAgentProvider
-  const authenticationFailure = days
-    .filter(
-      (day) =>
-        day.refresh.status === 'failed' &&
-        (day.refresh.error === 'agent-auth-required' || day.refresh.error === 'claude-auth-required')
-    )
-    .map((day) => `${day.id}:${day.refresh.run?.id ?? ''}`)
-    .sort()
-    .join(',')
-
+  const usedProviders = new Set([settings?.defaultAgentProvider, settings?.dayAnalysisProvider])
+  const isSignedOut = (provider: AgentProvider) =>
+    !settings?.offlineMode && usedProviders.has(provider) && state?.agents[provider] === 'signed-out'
+  const claudeSignedOut = isSignedOut('claude')
+  const codexSignedOut = isSignedOut('codex')
   useEffect(() => {
-    if (!analysisProvider || settings?.offlineMode) return
-    if (authenticationFailure || analysisProvider !== settings?.defaultAgentProvider) {
-      void refreshAgent(analysisProvider).catch(() => undefined)
+    if (!bridge || (!claudeSignedOut && !codexSignedOut)) return
+    const recheck = () => {
+      if (claudeSignedOut) void bridge.checkAgent('claude').catch(() => undefined)
+      if (codexSignedOut) void bridge.checkAgent('codex').catch(() => undefined)
     }
-  }, [analysisProvider, authenticationFailure, refreshAgent, settings?.defaultAgentProvider, settings?.offlineMode])
-
-  const claudeSignedOut =
-    (settings?.defaultAgentProvider === 'claude' || analysisProvider === 'claude') &&
-    agentConnections.claude?.status === 'signed-out'
-  const codexSignedOut =
-    (settings?.defaultAgentProvider === 'codex' || analysisProvider === 'codex') &&
-    agentConnections.codex?.status === 'signed-out'
-  useEffect(() => {
-    if (settings?.offlineMode || (!claudeSignedOut && !codexSignedOut)) return
-
-    let isChecking = false
-    const checkAuthentication = async () => {
-      if (isChecking) return
-      isChecking = true
-      try {
-        await Promise.all([
-          ...(claudeSignedOut ? [refreshAgent('claude')] : []),
-          ...(codexSignedOut ? [refreshAgent('codex')] : []),
-        ])
-      } finally {
-        isChecking = false
-      }
-    }
-    const interval = window.setInterval(() => void checkAuthentication().catch(() => undefined), 1_500)
-    return () => window.clearInterval(interval)
-  }, [claudeSignedOut, codexSignedOut, refreshAgent, settings?.offlineMode])
+    window.addEventListener('focus', recheck)
+    return () => window.removeEventListener('focus', recheck)
+  }, [bridge, claudeSignedOut, codexSignedOut])
 
   return (
     <LocalBridgeContext.Provider
@@ -738,9 +680,6 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
         acceptDaySnapshot,
         workItems,
         settings,
-        agent,
-        agentConnections,
-        refreshAgent,
         wiki,
         wikiBySpace,
         wikiOverview,

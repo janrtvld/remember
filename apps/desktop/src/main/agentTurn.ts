@@ -13,7 +13,7 @@ import type {
   RunAgentTurnResult,
 } from '@remember/shared'
 import { app } from 'electron'
-import { findAgentExecutable } from './agent'
+import { findAgentExecutable, requireAgentSignIn } from './agent'
 import { REMEMBER_INLINE_SYSTEM_PROMPT, REMEMBER_WORKSPACE_SYSTEM_PROMPT } from './agentTurnEnvelope'
 import { codexInfrastructureFailure, normalizeAgentTurnInput } from './agentTurnInput'
 import { recordClaudeUsage, recordCodexUsage } from './agentUsageRepository'
@@ -22,7 +22,7 @@ import type { CodexClientTool } from './codexClientTools'
 import { type CodexRemoteCheckpoint, RemoteTurnUncertainError } from './codexRemoteRecovery'
 import { codexProcessEnvironment } from './codexRuntime'
 import { runCodexWorker } from './codexWorker'
-import { agentErrorDetail, classifyAgentError, createAgentError } from './dailyReview/agentErrors'
+import { agentErrorDetail, classifyAgentError, createAgentError, isAgentSignInError } from './dailyReview/agentErrors'
 import { trackAgentCancellation, trackAgentProcess } from './dailyReview/agentProcessLifecycle'
 import {
   buildClaudeChatSdkOptions,
@@ -354,6 +354,7 @@ export async function runAgentTurn(
   } catch (error) {
     if (remote || error instanceof RemoteTurnUncertainError) throw error
     const code = classifyAgentError(error)
+    if (isAgentSignInError(code)) requireAgentSignIn(input.provider)
     throw createAgentError(code, agentErrorDetail(error, code) ?? undefined)
   } finally {
     abortController.abort()

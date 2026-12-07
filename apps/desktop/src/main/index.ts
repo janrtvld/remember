@@ -817,16 +817,9 @@ async function startApplication() {
     return resetSucceeded
   })
   ipcMain.handle(CHANNELS.getCodexModels, () => getCodexModels())
-  ipcMain.handle(CHANNELS.checkAgent, async (_event, provider) => {
-    const setup = await checkAgent(provider)
-    if (setup.provider === getSettings().defaultAgentProvider) await refreshDailyReviewSetup(setup)
-    return setup
-  })
+  ipcMain.handle(CHANNELS.checkAgent, (_event, provider) => checkAgent(provider))
   ipcMain.handle(CHANNELS.openAgentLogin, (_event, provider) => openAgentLogin(provider))
-  ipcMain.handle(CHANNELS.logoutAgent, async () => {
-    await logoutAgent()
-    await refreshDailyReviewSetup()
-  })
+  ipcMain.handle(CHANNELS.logoutAgent, () => logoutAgent())
   ipcMain.handle(CHANNELS.contextImportPreview, () => getContextImportPreview())
   ipcMain.handle(CHANNELS.contextImportRun, () => importAgentContext())
   ipcMain.handle(CHANNELS.agentLearningStatus, () => getAgentLearningStatus())

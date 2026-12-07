@@ -1,4 +1,4 @@
-const PUBLIC_AGENT_ERROR_CODES = new Set([
+const PUBLIC_AGENT_ERROR_CODE_LIST = [
   'analysis-context-too-large',
   'agent-auth-required',
   'agent-cancelled',
@@ -16,7 +16,11 @@ const PUBLIC_AGENT_ERROR_CODES = new Set([
   'claude-empty-response',
   'claude-output-too-large',
   'claude-timeout',
-])
+] as const
+const PUBLIC_AGENT_ERROR_CODES: ReadonlySet<string> = new Set(PUBLIC_AGENT_ERROR_CODE_LIST)
+
+type PublicAgentErrorCode = (typeof PUBLIC_AGENT_ERROR_CODE_LIST)[number]
+export type AgentErrorCode = PublicAgentErrorCode | 'agent-failed'
 
 const RETRYABLE_AGENT_RESPONSE_CODES = new Set(['agent-invalid-response', 'claude-structured-output-failed'])
 const AGENT_CANCELLATION_CODES = new Set(['agent-cancelled', 'agent-interrupted', 'network-request-cancelled'])
@@ -26,7 +30,7 @@ export function isAgentCancellation(error: unknown) {
   for (let depth = 0; depth < 5 && current instanceof Error; depth += 1) {
     if (AGENT_CANCELLATION_CODES.has(current.message)) return true
     // A provider timeout can retain an AbortError cause without being a user cancellation.
-    if (PUBLIC_AGENT_ERROR_CODES.has(current.message)) return false
+    if (isPublicAgentErrorCode(current.message)) return false
     if (current.name === 'AbortError' || ('code' in current && current.code === 'ABORT_ERR')) return true
     current = current.cause
   }
@@ -53,9 +57,13 @@ export function agentErrorDetail(error: unknown, publicCode: string) {
   )
 }
 
-export function classifyAgentError(error: unknown) {
+export function isAgentSignInError(code: AgentErrorCode) {
+  return code === 'agent-auth-required' || code === 'claude-auth-required'
+}
+
+export function classifyAgentError(error: unknown): AgentErrorCode {
   if (!(error instanceof Error)) return 'agent-failed'
-  if (PUBLIC_AGENT_ERROR_CODES.has(error.message)) return error.message
+  if (isPublicAgentErrorCode(error.message)) return error.message
   if (isAgentCancellation(error)) return 'agent-cancelled'
 
   const errorText = agentErrorText(error)
@@ -101,4 +109,8 @@ function agentErrorMessages(error: unknown) {
 function normalizeAgentErrorMessage(message: unknown) {
   if (typeof message !== 'string') return ''
   return redactAgentCredentials(message).replaceAll(/\s+/g, ' ').trim()
+}
+
+function isPublicAgentErrorCode(message: string): message is PublicAgentErrorCode {
+  return PUBLIC_AGENT_ERROR_CODES.has(message)
 }

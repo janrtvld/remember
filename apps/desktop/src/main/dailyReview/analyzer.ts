@@ -219,10 +219,9 @@ async function runClaude<T>(
   model: ReturnType<typeof getSettings>['claudeAnalysisModel'],
   effort: ReturnType<typeof getSettings>['claudeAnalysisEffort']
 ) {
-  const homeDirectory = app.getPath('home')
   const environment: NodeJS.ProcessEnv = claudeAnalysisEnvironment(await claudeProcessEnvironment(options.executable))
   const workingDirectory = app.getPath('userData')
-  const version = await readAgentVersion(options.executable, homeDirectory, workingDirectory, environment)
+  const version = await readAgentVersion(options.executable, workingDirectory, environment)
   const invocationStartedAt = Date.now()
   const abortController = new AbortController()
   const processController = createAgentProcessController()
@@ -395,12 +394,11 @@ async function runCodex<T>(
   effort: ReturnType<typeof getSettings>['codexAnalysisEffort']
 ) {
   const directory = mkdtempSync(path.join(tmpdir(), 'remember-agent-'))
-  const homeDirectory = app.getPath('home')
   const environment: NodeJS.ProcessEnv = {
     ...(await codexProcessEnvironment(options.executable)),
     REMEMBER_OFFLINE_SENTINEL: offlineModeSentinelPath(),
   }
-  const version = await readAgentVersion(options.executable, homeDirectory, app.getPath('userData'), environment)
+  const version = await readAgentVersion(options.executable, app.getPath('userData'), environment)
   const invocationStartedAt = Date.now()
   const abortController = new AbortController()
   const abortRequested = () => abortController.abort(options.signal?.reason)

@@ -17,15 +17,15 @@ test('shares an asynchronous version probe and retains diagnostic output from a 
     timerFired = true
   }, 0)
   context.after(() => clearTimeout(timer))
-  const pending = readAgentVersion(executable, directory, directory, {})
-  assert.equal(readAgentVersion(executable, directory, directory, {}), pending)
+  const pending = readAgentVersion(executable, directory, {})
+  assert.equal(readAgentVersion(executable, directory, {}), pending)
   assert.equal(await pending, 'agent 1.2.3\nwarning')
   assert.equal(timerFired, true)
-  assert.equal(readAgentVersion(executable, directory, directory, {}), pending)
+  assert.equal(readAgentVersion(executable, directory, {}), pending)
 })
 
 test('treats unavailable version metadata as optional', async (context) => {
   const directory = mkdtempSync(path.join(tmpdir(), 'remember-agent-version-missing-'))
   context.after(() => rmSync(directory, { recursive: true, force: true }))
-  assert.equal(await readAgentVersion(path.join(directory, 'missing-agent'), directory, directory, {}), null)
+  assert.equal(await readAgentVersion(path.join(directory, 'missing-agent'), directory, {}), null)
 })

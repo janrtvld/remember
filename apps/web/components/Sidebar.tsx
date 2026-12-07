@@ -84,7 +84,7 @@ export function Sidebar({ open, onOpen }: { open: boolean; onOpen: () => void })
   const spaceRowRefs = useRef(new Map<string, HTMLAnchorElement>())
   const hasActionableUpdate = local.update.status === 'downloaded'
   const agentNeedsReconnect = [local.settings?.defaultAgentProvider, local.settings?.dayAnalysisProvider].some(
-    (provider) => provider && local.agentConnections[provider]?.status === 'signed-out'
+    (provider) => provider && local.state?.agents[provider] === 'signed-out'
   )
   const activeWikiSpaceId = pathname.startsWith('/wiki/') ? wikiSpaceId(searchParams.get('space')) : null
 
