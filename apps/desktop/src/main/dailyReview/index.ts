@@ -1391,7 +1391,9 @@ function startMicrophoneEngine(resetRestartAttempts = true): boolean {
 
 function startNextAudioEngine(resetRestartAttempts = true): void {
   let target = nextAudioEngineToStart({
-    microphoneStarted: microphoneAudioCaptureProcess != null || microphoneName != null,
+    // A scheduled retry owns the microphone; restarting now would skip its backoff.
+    microphoneStarted:
+      microphoneAudioCaptureProcess != null || microphoneName != null || microphoneRestartTimer != null,
     microphoneReady: microphoneName != null,
     systemAudioStarted: systemAudioCaptureProcess != null || systemAudioReady,
   })
