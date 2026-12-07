@@ -156,9 +156,8 @@ export async function ambientTasksQa(
     () => page.evaluate(async () => (await window.remember.getState()).status === 'recording'),
     'Production capture startup must become active'
   )
-  const provider = (await page.evaluate(() => window.remember.getState())).agent
-  assert.equal(provider.provider, 'codex')
-  assert.equal(provider.status, 'signed-out', 'The disposable profile must have no authenticated inference provider')
+  const { agents } = await page.evaluate(() => window.remember.getState())
+  assert.equal(agents.codex, 'signed-out', 'The disposable profile must have no authenticated inference provider')
   writeFileSync(join(desktopDirectory, 'ambient-native-input.json'), JSON.stringify({ text }))
   const source = await capturedSource(electron, text)
   const state = inspect(directory)
@@ -191,7 +190,7 @@ export async function ambientTasksQa(
   await page.evaluate(() => window.remember.updateSettings({ capturePaused: true }))
   writeFileSync(
     join(directory, 'ambient-before-restart.json'),
-    JSON.stringify({ ...inspect(directory), desktopDirectory, source, providerStatus: provider.status }, null, 2)
+    JSON.stringify({ ...inspect(directory), desktopDirectory, source, providerStatus: agents.codex }, null, 2)
   )
   writeFileSync(join(desktopDirectory, 'ambient-clock.json'), JSON.stringify({ offset: 24 * 60 * 60_000 }))
 }

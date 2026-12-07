@@ -1053,11 +1053,12 @@ async function smoke(fixture: ReturnType<typeof seedProfile>) {
   checks.push('Fixture evidence hydrated through real preload and IPC')
   const agentProvider = await target.evaluate(async () => {
     const before = await window.remember.getSettings()
-    const agent = await window.remember.checkAgent('claude')
+    const status = await window.remember.checkAgent('claude')
     const after = await window.remember.getSettings()
-    return { provider: agent.provider, before: before.defaultAgentProvider, after: after.defaultAgentProvider }
+    const { agents } = await window.remember.getState()
+    return { checked: agents.claude === status, before: before.defaultAgentProvider, after: after.defaultAgentProvider }
   })
-  assert.equal(agentProvider.provider, 'claude')
+  assert.equal(agentProvider.checked, true)
   assert.equal(agentProvider.before, agentProvider.after)
   checks.push('Provider-specific agent check crosses real IPC without changing the default agent')
   const initialUsage = await target.evaluate(() => window.remember.getAgentUsage())

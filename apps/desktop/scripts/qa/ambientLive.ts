@@ -68,11 +68,11 @@ export async function ambientLiveQa(options: {
   const readyDeadline = Date.now() + 35_000
   while (true) {
     const state = await page.evaluate(() => window.remember.getState())
-    if (state.status === 'recording' && state.agent.status === 'ready' && state.systemAudioCheckStatus === 'ready')
+    if (state.status === 'recording' && state.agents.codex === 'ready' && state.systemAudioCheckStatus === 'ready')
       break
     assert(
       Date.now() < readyDeadline,
-      `Live capture and existing provider login must be ready: ${JSON.stringify({ status: state.status, agent: state.agent, system: state.systemAudioCheckStatus, error: state.error })}`
+      `Live capture and existing provider login must be ready: ${JSON.stringify({ status: state.status, agents: state.agents, system: state.systemAudioCheckStatus, error: state.error })}`
     )
     await delay(250)
   }

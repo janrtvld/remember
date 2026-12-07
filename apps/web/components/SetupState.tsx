@@ -3,7 +3,7 @@
 import { useI18n } from '@internal/locales'
 import { Button } from '@internal/ui/Button'
 import { Switch } from '@internal/ui/Switch'
-import type { AgentProvider, AgentSetup, CaptureState, LocalSettings, RememberBridge } from '@remember/shared'
+import type { AgentProvider, CaptureState, LocalSettings, RememberBridge } from '@remember/shared'
 import { Check as IconCheckmark1Small } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AgentProviderPicker } from './AgentProviderPicker'
@@ -38,12 +38,10 @@ export function SetupState({
   const { locale, t } = useI18n()
   const [busyStepId, setBusyStepId] = useState<string | null>(null)
   const [stepError, setStepError] = useState<string | null>(null)
-  const [setupAgent, setSetupAgent] = useState<AgentSetup | null>(
-    state.agent.provider === settings.defaultAgentProvider ? state.agent : null
-  )
   const [automaticDayRefresh, setAutomaticDayRefresh] = useState(settings.frequentDayRefresh)
   const modelPresentation = modelSetupPresentation(state, false, locale)
   const selectedCloudProvider = settings.defaultAgentProvider
+  const agentStatus = state.agents[selectedCloudProvider]
   const audioCaptureDetail = (() => {
     if (state.microphonePermission === 'not-determined') {
       return t(
@@ -181,60 +179,16 @@ export function SetupState({
   }, [currentStep?.id])
 
   useEffect(() => {
-    if (currentStep?.id !== 'day-analysis') return
-    let active = true
-    setSetupAgent({ provider: selectedCloudProvider, status: 'checking', executable: null, detail: null })
-    void bridge
-      .checkAgent()
-      .then((agent) => {
-        if (active) setSetupAgent(agent)
-      })
-      .catch(() => {
-        if (active) {
-          setSetupAgent({
-            provider: selectedCloudProvider,
-            status: 'error',
-            executable: null,
-            detail: t('De agentstatus kon niet worden gecontroleerd.'),
-          })
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [bridge, currentStep?.id, selectedCloudProvider, t])
-
-  useEffect(() => {
-    if (
-      currentStep?.id !== 'day-analysis' ||
-      setupAgent?.provider !== selectedCloudProvider ||
-      (setupAgent.status !== 'missing' && setupAgent.status !== 'signed-out')
-    )
-      return
-
-    let checking = false
-    const interval = window.setInterval(() => {
-      if (checking) return
-      checking = true
-      void bridge
-        .checkAgent()
-        .then(setSetupAgent)
-        .catch(() => undefined)
-        .finally(() => {
-          checking = false
-        })
-    }, 2_000)
-    return () => window.clearInterval(interval)
-  }, [bridge, currentStep?.id, selectedCloudProvider, setupAgent?.provider, setupAgent?.status])
+    if (currentStep?.id === 'day-analysis') void bridge.checkAgent(selectedCloudProvider).catch(() => undefined)
+  }, [bridge, currentStep?.id, selectedCloudProvider])
 
   const chooseDayProvider = async (provider: AgentProvider) => {
     if (busyStepId || provider === selectedCloudProvider) return
     setStepError(null)
     setBusyStepId('day-analysis')
     try {
-      setSetupAgent({ provider, status: 'checking', executable: null, detail: null })
       await bridge.updateSettings({ dayAnalysisProvider: provider, defaultAgentProvider: provider })
-      setSetupAgent(await bridge.checkAgent())
+      await bridge.checkAgent(provider)
       await onRefresh()
     } catch {
       setStepError(t('De keuze kon niet worden gecontroleerd. Probeer het opnieuw.'))
@@ -246,7 +200,7 @@ export function SetupState({
 
   const finishDayAnalysisStep = async () => {
     const provider = selectedCloudProvider
-    if (busyStepId || setupAgent?.status !== 'ready') return
+    if (busyStepId || agentStatus !== 'ready') return
     setStepError(null)
     setBusyStepId('day-analysis')
     try {
@@ -268,12 +222,11 @@ export function SetupState({
 
   const handleDayAnalysisAction = async () => {
     if (busyStepId) return
-    if (!setupAgent) return
-    if (setupAgent.status === 'ready') {
+    if (agentStatus === 'ready') {
       await finishDayAnalysisStep()
       return
     }
-    if (setupAgent.status === 'missing' || setupAgent.status === 'signed-out') {
+    if (agentStatus === 'missing' || agentStatus === 'signed-out') {
       setStepError(null)
       setBusyStepId('day-analysis')
       try {
@@ -292,7 +245,7 @@ export function SetupState({
 
     setBusyStepId('day-analysis')
     try {
-      setSetupAgent(await bridge.checkAgent())
+      await bridge.checkAgent(selectedCloudProvider)
     } catch {
       setStepError(t('De agentstatus kon niet worden gecontroleerd.'))
     } finally {
@@ -302,7 +255,7 @@ export function SetupState({
 
   const agentPresentation = agentSetupPresentation(
     selectedCloudProvider,
-    setupAgent?.provider === selectedCloudProvider ? setupAgent.status : null,
+    agentStatus,
     busyStepId === 'day-analysis',
     locale
   )
@@ -405,7 +358,7 @@ export function SetupState({
                     />
                   </div>
                 </div>
-                {setupAgent?.status === 'missing' ? (
+                {agentStatus === 'missing' ? (
                   <p role="status" className="text-slate-600 text-sm">
                     {t('De ingebouwde agent is niet beschikbaar. Herstart Remember of kies een andere provider.')}
                   </p>
@@ -414,7 +367,7 @@ export function SetupState({
                   <SetupButton
                     size="small"
                     disabled={busyStepId !== null || agentPresentation.disabled}
-                    pending={busyStepId === 'day-analysis' || setupAgent?.status === 'checking'}
+                    pending={busyStepId === 'day-analysis' || agentStatus === 'checking'}
                     onClick={() => void handleDayAnalysisAction()}
                   >
                     {agentPresentation.actionLabel}

@@ -1,6 +1,6 @@
 import {
   type AgentProject,
-  type AgentSetup,
+  type AgentStatuses,
   type AgentTurnStep,
   type AgentTurnUpdate,
   buildDayChanges,
@@ -374,12 +374,7 @@ function resetBrowserSettings(): LocalSettings {
   }
 }
 
-const readyAgent: AgentSetup = {
-  provider: 'codex',
-  status: 'ready',
-  executable: '/usr/local/bin/codex',
-  detail: null,
-}
+const readyAgents: AgentStatuses = { claude: 'ready', codex: 'ready' }
 
 function defaultCaptureState(): CaptureState {
   const activeStartedAt = Date.now() - 4 * 60 * 1_000
@@ -416,8 +411,7 @@ function defaultCaptureState(): CaptureState {
       lastKnownGoodAt: Date.now() - 60_000,
     },
     restartRequired: false,
-    agent: readyAgent,
-    claudeCliAvailable: true,
+    agents: readyAgents,
     error: null,
   }
 }
@@ -2089,7 +2083,7 @@ export function createBrowserBridge(): RememberBridge {
       return true
     },
     getCodexModels: async () => FALLBACK_CODEX_MODELS,
-    checkAgent: async (provider = settings.defaultAgentProvider) => ({ ...readyAgent, provider }),
+    checkAgent: async (provider = settings.defaultAgentProvider) => readyAgents[provider],
     openAgentLogin: resolved,
     logoutAgent: resolved,
     getContextImportPreview: async () => ({
@@ -3098,7 +3092,7 @@ export function createOnboardingPreviewBridge(baseBridge: RememberBridge): Remem
       accessibilityPermission: 'denied',
       restartRequired: false,
       permissionsResolved: true,
-      agent: { ...readyAgent },
+      agents: { ...readyAgents },
     }
     settings = {
       ...baseSettings,
@@ -3205,12 +3199,9 @@ export function createOnboardingPreviewBridge(baseBridge: RememberBridge): Remem
       return settings
     },
     getCodexModels: async () => FALLBACK_CODEX_MODELS,
-    checkAgent: async (provider) => ({
-      ...(await getState()).agent,
-      provider: provider ?? (await getSettings()).defaultAgentProvider,
-    }),
+    checkAgent: async (provider) => (await getState()).agents[provider ?? (await getSettings()).defaultAgentProvider],
     openAgentLogin: async () => {
-      state = { ...(await getState()), agent: { ...readyAgent } }
+      state = { ...(await getState()), agents: { ...readyAgents } }
       emitPreviewState()
     },
     getContextImportPreview: async () => ({

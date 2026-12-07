@@ -1547,16 +1547,13 @@ const english: Record<string, string> = {
     'Remember uses your connected ChatGPT account for day analysis.',
   'Koppel ChatGPT zonder losse API-key of CLI-installatie.':
     'Connect ChatGPT without a separate API key or CLI installation.',
-  'De ingebouwde ChatGPT-verbinding is niet beschikbaar.': 'The built-in ChatGPT connection is unavailable.',
-  'De ChatGPT-verbinding kon niet worden gecontroleerd.': 'The ChatGPT connection could not be checked.',
-  'ChatGPT-verbinding controleren…': 'Checking ChatGPT connection…',
   'Remember gebruikt je gekoppelde Claude-account. Anthropic kan hiervoor usage credits gebruiken.':
     'Remember uses your connected Claude account. Anthropic may use usage credits for this.',
-  'De ingebouwde Claude-verbinding is niet beschikbaar.': 'The built-in Claude connection is unavailable.',
+  'De ingebouwde {provider}-verbinding is niet beschikbaar.': 'The built-in {provider} connection is unavailable.',
   'Koppel Claude zonder losse API-key of CLI-installatie.':
     'Connect Claude without a separate API key or CLI installation.',
-  'De Claude-verbinding kon niet worden gecontroleerd.': 'The Claude connection could not be checked.',
-  'Claude-verbinding controleren…': 'Checking Claude connection…',
+  'De {provider}-verbinding kon niet worden gecontroleerd.': 'The {provider} connection could not be checked.',
+  '{provider}-verbinding controleren…': 'Checking {provider} connection…',
   'Lokale verbinding controleren…': 'Checking local connection…',
   'Remember staat als lokale connector in Claude. Herstart Claude Desktop om hem te laden.':
     'Remember is set up as a local connector in Claude. Restart Claude Desktop to load it.',

@@ -17,7 +17,7 @@
     "package": "pnpm --filter @remember/desktop package",
     "format": "pnpm exec biome check --write .",
     "format:check": "pnpm exec biome check .",
-    "lint": "oxlint apps/web apps/site",
+    "lint": "oxlint apps/web apps/site apps/desktop/src/main",
     "types:check": "turbo run types:check",
     "test": "turbo run test",
     "validate": "pnpm format:check && pnpm lint && pnpm types:check && pnpm test"
