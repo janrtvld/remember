@@ -52,6 +52,15 @@ describe('agent errors', () => {
     assert.equal(agentErrorDetail(error, 'agent-auth-required'), 'OAuth session expired. Please authenticate again.')
   })
 
+  it('asks to sign in again when Codex can no longer refresh its token', () => {
+    const error = createAgentError(
+      'codex-failed',
+      'Your access token could not be refreshed because your refresh token was already used. Please log out and sign in again.'
+    )
+
+    assert.equal(classifyAgentError(error), 'agent-auth-required')
+  })
+
   it('keeps a public response code while exposing only its operational detail', () => {
     const responseError = createAgentError('claude-structured-output-failed', 'Output does not match required schema')
     const error = new Error('agent-invalid-response', { cause: responseError })
