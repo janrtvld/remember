@@ -90,12 +90,12 @@ Electron and Chromium notices are included separately beside this file. The bund
   Source: https://github.com/vercel/next.js
 - **@next/swc-darwin-arm64@16.4.5** — MIT
   Source: https://github.com/vercel/next.js
-- **@openai/codex-sdk@0.166.0** — Apache-2.0
+- **@openai/codex-sdk@0.174.0** — Apache-2.0
   Source: git+https://github.com/openai/codex.git
   Included notices: 2
-- **@openai/codex@0.166.0** — Apache-2.0
+- **@openai/codex@0.174.0** — Apache-2.0
   Source: git+https://github.com/openai/codex.git
-- **@openai/codex@0.166.0-darwin-arm64** — Apache-2.0
+- **@openai/codex@0.174.0-darwin-arm64** — Apache-2.0
   Source: git+https://github.com/openai/codex.git
 - **@opentelemetry/api@1.10.0** — Apache-2.0
   Source: open-telemetry/opentelemetry-js
@@ -1103,7 +1103,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ### Notice 2
 
-@openai/codex-sdk@0.166.0 (LICENSE)
+@openai/codex-sdk@0.174.0 (LICENSE)
 
 ````text
 Apache License
