@@ -316,47 +316,6 @@ export function ConversationsView() {
                     {group.items.map(({ day, conversation }) => {
                       const title = conversation.title.trim() || t('Nieuwe meeting')
                       const processing = conversation.processing
-                      if (conversation.processingError && processing !== 'processing') {
-                        const canRetry = conversation.processingError === 'analysis' && Boolean(conversation.episodeId)
-                        const retrying = retryBusyId === conversation.episodeId
-                        return (
-                          <li
-                            key={selectionKey(day.id, conversation)}
-                            className="-mx-3 flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-3 py-2"
-                          >
-                            <Link
-                              href={conversationsConversationHref(day, conversation)}
-                              className="min-w-0 flex-1 rounded-md outline-none hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-slate-400"
-                            >
-                              <span className="block truncate font-medium text-slate-900 text-ui leading-5">
-                                {title}
-                              </span>
-                              <span className="mt-0.5 block text-danger-700 text-xs">
-                                {conversation.processingError === 'revinote'
-                                  ? t('Niet naar Revinote')
-                                  : conversation.processingError === 'audio'
-                                    ? t('Audio niet beschikbaar')
-                                    : t('Verwerken mislukt')}
-                              </span>
-                            </Link>
-                            <span className="shrink-0 whitespace-nowrap text-slate-500 text-xs tabular-nums">
-                              {formatConversationTimeRange(conversation.startTime, conversation.endTime)}
-                            </span>
-                            {canRetry ? (
-                              <Button
-                                size="small"
-                                variant="text"
-                                color="secondary"
-                                disabled={retrying}
-                                onClick={() => void retryConversation(day.id, conversation.episodeId as string)}
-                              >
-                                {retrying ? <Spinner size="xs" /> : null}
-                                {t('Opnieuw')}
-                              </Button>
-                            ) : null}
-                          </li>
-                        )
-                      }
                       if (processing === 'merging') {
                         return (
                           <li key={selectionKey(day.id, conversation)} className="min-w-0">
@@ -378,11 +337,17 @@ export function ConversationsView() {
                           </li>
                         )
                       }
+                      const error = processing === 'processing' ? undefined : conversation.processingError
+                      const retryEpisodeId = error === 'analysis' ? conversation.episodeId : undefined
+                      const retrying = retryBusyId === retryEpisodeId
                       return (
-                        <li key={selectionKey(day.id, conversation)} className="min-w-0">
+                        <li
+                          key={selectionKey(day.id, conversation)}
+                          className="-mx-3 flex min-w-0 items-center rounded-lg transition-colors duration-150 ease-out hover:bg-slate-100/80 active:bg-slate-100 motion-reduce:transition-none"
+                        >
                           <Link
                             href={conversationsConversationHref(day, conversation)}
-                            className="-mx-3 flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left outline-none transition-colors duration-150 ease-out hover:bg-slate-100/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:bg-slate-100 motion-reduce:transition-none"
+                            className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400"
                           >
                             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                               <span className="flex min-w-0 items-center gap-1.5">
@@ -399,6 +364,14 @@ export function ConversationsView() {
                               </span>
                               {processing === 'processing' ? (
                                 <span className="h-3.5 w-32 animate-pulse rounded bg-slate-200 motion-reduce:animate-none" />
+                              ) : error ? (
+                                <span className="truncate text-danger-700 text-xs">
+                                  {error === 'revinote'
+                                    ? t('Verwerking met Revinote mislukt')
+                                    : error === 'audio'
+                                      ? t('Audio niet beschikbaar')
+                                      : t('Verwerken mislukt')}
+                                </span>
                               ) : conversation.description ? (
                                 <MarkdownPreview className="truncate text-slate-500 text-xs">
                                   {conversation.description}
@@ -409,6 +382,19 @@ export function ConversationsView() {
                               {formatConversationTimeRange(conversation.startTime, conversation.endTime)}
                             </span>
                           </Link>
+                          {retryEpisodeId ? (
+                            <Button
+                              size="small"
+                              variant="text"
+                              color="secondary"
+                              className="mr-3"
+                              disabled={retrying}
+                              onClick={() => void retryConversation(day.id, retryEpisodeId)}
+                            >
+                              {retrying ? <Spinner size="xs" /> : null}
+                              {t('Opnieuw')}
+                            </Button>
+                          ) : null}
                         </li>
                       )
                     })}

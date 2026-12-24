@@ -106,6 +106,7 @@ function DayHeader({
       onSelect: () => void
     }
     revinoteAction?: {
+      label: string
       state: 'idle' | 'busy' | 'queued'
       onSelect: () => void
     }
@@ -194,7 +195,7 @@ function DayHeader({
                     ? t('Wordt verwerkt in Revinote')
                     : nestedDetail.revinoteAction.state === 'busy'
                       ? t('Naar Revinote sturen…')
-                      : t('Opnieuw verwerken met Revinote')}
+                      : nestedDetail.revinoteAction.label}
                 </button>
               </MenuItem>
             ) : null}
@@ -906,6 +907,10 @@ function ConversationAudioPlayback({
       <div className="mt-3">
         <ConversationAudioSkeleton />
       </div>
+    ) : conversation.processingError === 'audio' ? (
+      <p className="mt-3 text-slate-500 text-sm" role="alert">
+        {t('Audio niet beschikbaar')}
+      </p>
     ) : null
   }
   return (
@@ -943,9 +948,6 @@ function ConversationAudioPlayback({
 
 function revinotePostProcessError(error: unknown, t: ReturnType<typeof useI18n>['t']) {
   const message = error instanceof Error ? error.message : ''
-  if (message.includes('revinote-permission-required')) {
-    return t('Koppel Revinote opnieuw in Instellingen om gesprekken te kunnen verwerken.')
-  }
   if (message.includes('revinote-minutes-required')) {
     return t('Je hebt niet genoeg Revinote-minuten om dit gesprek te verwerken.')
   }
@@ -973,31 +975,39 @@ function useConversationRevinotePostProcess({
   const [status, setStatus] = useState<RevinotePostProcessStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [retryLookup, setRetryLookup] = useState<(() => void) | null>(null)
+  const request = useRef(0)
+  const episodeId = conversation?.source === 'revinote' ? undefined : conversation?.episodeId
+  const processing = conversation?.processing
 
   useEffect(() => {
     let active = true
-    const episodeId = conversation?.episodeId
+    request.current += 1
+    setRetryLookup(null)
     setConnection(null)
     setAudioAvailable(false)
     setStatus(null)
     setBusy(false)
     setError(null)
-    if (offlineMode || !episodeId || conversation?.source === 'revinote') return () => undefined
+    if (offlineMode || !episodeId || processing) return
 
-    void Promise.all([
-      window.remember.getRevinoteConnectionStatus(),
-      window.remember.getConversationAudioUrl(dayId, episodeId),
-      window.remember.getRevinotePostProcessStatus(episodeId),
-    ])
-      .then(([nextConnection, audioUrl, nextStatus]) => {
+    const loadStatus = async () => {
+      setRetryLookup(null)
+      try {
+        const [nextConnection, audioUrl, nextStatus] = await Promise.all([
+          window.remember.getRevinoteConnectionStatus(),
+          window.remember.getConversationAudioUrl(dayId, episodeId),
+          window.remember.getRevinotePostProcessStatus(episodeId),
+        ])
         if (!active) return
         setConnection(nextConnection)
         setAudioAvailable(Boolean(audioUrl))
         setStatus(nextStatus)
-      })
-      .catch(() => {
-        if (active) setAudioAvailable(false)
-      })
+      } catch {
+        if (active) setRetryLookup(() => loadStatus)
+      }
+    }
+    void loadStatus()
     const unsubscribe = window.remember.onRevinoteConnectionStatus((nextConnection) => {
       if (active) setConnection(nextConnection)
     })
@@ -1005,38 +1015,75 @@ function useConversationRevinotePostProcess({
       active = false
       unsubscribe()
     }
-  }, [conversation, dayId, offlineMode])
+  }, [episodeId, dayId, offlineMode, processing])
 
-  const postProcess = async () => {
-    if (!conversation || busy || offlineMode || status?.state === 'queued') return
+  const failed = conversation?.processingError === 'revinote' || Boolean(error)
+  const connecting = connection?.state === 'connecting'
+  const reconnect = connection?.state !== 'connected' || !connection.canPostProcess
+  const state: 'idle' | 'busy' | 'queued' = busy ? 'busy' : status?.state === 'queued' ? 'queued' : 'idle'
+
+  async function postProcess() {
+    if (!conversation || !episodeId || offlineMode || state !== 'idle' || connecting) return
+    if (retryLookup) {
+      retryLookup()
+      return
+    }
+    const current = ++request.current
     setBusy(true)
-    setError(null)
+    if (!reconnect) setError(null)
     try {
+      if (reconnect) {
+        await window.remember.connectRevinote()
+        return
+      }
       const result = await window.remember.postProcessConversationWithRevinote(
         dayId,
         conversationReference(conversation)
       )
-      setStatus({ state: 'queued', ...result })
+      if (current === request.current) setStatus({ state: 'queued', ...result })
     } catch (cause) {
-      setError(revinotePostProcessError(cause, t))
+      if (current !== request.current) return
+      if (reconnect) {
+        setError(t('Koppelen met Revinote is niet gelukt. Probeer het opnieuw.'))
+      } else if (
+        cause instanceof Error &&
+        /revinote-(permission-required|authentication-failed|not-connected)/.test(cause.message)
+      ) {
+        setConnection(null)
+        setError(t('Verwerking met Revinote mislukt'))
+      } else {
+        setError(revinotePostProcessError(cause, t))
+      }
     } finally {
-      setBusy(false)
+      if (current === request.current) setBusy(false)
     }
   }
 
   const available =
-    connection?.state === 'connected' &&
-    connection.canPostProcess &&
-    audioAvailable &&
-    Boolean(conversation?.episodeId) &&
-    status !== null
+    !offlineMode &&
+    episodeId &&
+    !processing &&
+    !connecting &&
+    (retryLookup ? failed : audioAvailable && status && (!reconnect || failed))
+  const label = retryLookup
+    ? t('Opnieuw proberen')
+    : reconnect
+      ? t('Koppel Revinote opnieuw')
+      : t('Opnieuw verwerken met Revinote')
+  const issue = offlineMode
+    ? t('Revinote is niet beschikbaar in Offline mode.')
+    : retryLookup
+      ? t('De Revinote-status kon niet worden gecontroleerd.')
+      : (error ?? t('Verwerking met Revinote mislukt'))
 
   return {
-    available,
-    state: (busy ? 'busy' : status?.state === 'queued' ? 'queued' : 'idle') as 'idle' | 'busy' | 'queued',
+    state,
     error,
-    postProcess,
-  }
+    issue,
+    connecting: connecting || (busy && reconnect),
+    action: available ? { label, onSelect: () => void postProcess() } : undefined,
+    retryLabel: reconnect || retryLookup ? label : t('Opnieuw proberen met Revinote'),
+  } as const
 }
 
 const conversationCopyStyle =
@@ -1045,32 +1092,32 @@ const conversationCopyStyle =
 function ConversationDetail({
   day,
   conversation,
-  revinoteState,
-  revinoteError,
-  onRetryRevinote,
+  revinote,
 }: {
   day: Day
   conversation: ConversationSummary
-  revinoteState: 'idle' | 'busy' | 'queued'
-  revinoteError: string | null
-  onRetryRevinote?: () => void
+  revinote: ReturnType<typeof useConversationRevinotePostProcess>
 }) {
   const local = useLocalBridge()
   const { dateLocale, t } = useI18n()
   const [togglingActionId, setTogglingActionId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const { pending: analysisPending, retryable } = conversationSummaryStatus(conversation, revinoteState, revinoteError)
-  const processingError =
-    revinoteError ??
-    (conversation.processingError === 'revinote'
-      ? t('Samenvatting maken mislukt')
-      : conversation.processingError === 'analysis'
-        ? t('Samenvatting maken mislukt')
-        : conversation.processingError === 'audio'
-          ? t('Audio niet beschikbaar')
-          : null)
+  const { pending, retryable } = conversationSummaryStatus(conversation, revinote.state, revinote.error)
   const summaryCandidate = conversation.summary?.trim() || conversation.description.trim()
   const summary = summaryCandidate === conversation.notes?.trim() ? '' : summaryCandidate
+  const revinotePending = revinote.state !== 'idle' || (pending && conversation.processingProvider === 'revinote')
+  const analysisPending = pending && !revinotePending
+  const summaryFailed = !pending && !summary && conversation.processingError === 'analysis'
+  const waitingForConnection = revinote.connecting && (retryable || revinotePending)
+  const revinoteMessage = waitingForConnection
+    ? t('Wachten op toestemming in Revinote…')
+    : revinotePending
+      ? revinote.state === 'busy'
+        ? t('Naar Revinote sturen…')
+        : t('Wordt verwerkt in Revinote')
+      : retryable
+        ? revinote.issue
+        : null
   const actionPoints = conversationActionPointItems(conversation)
   const transcriptEntries = transcriptForConversation(day, conversation)
 
@@ -1116,8 +1163,29 @@ function ConversationDetail({
           <ConversationAudioPlayback
             dayId={day.id}
             conversation={conversation}
-            pending={analysisPending && Boolean(conversation.manualMeetingId)}
+            pending={pending && Boolean(conversation.manualMeetingId)}
           />
+          {revinoteMessage ? (
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p
+                className="flex min-w-0 items-center gap-2 text-slate-500 text-sm"
+                role={revinotePending || waitingForConnection ? 'status' : 'alert'}
+              >
+                {revinotePending || waitingForConnection ? (
+                  <Spinner size="sm" />
+                ) : (
+                  <IconCloudSimpleDisconnected className="size-4 shrink-0" aria-hidden />
+                )}
+                <span>{revinoteMessage}</span>
+              </p>
+              {retryable && revinote.action ? (
+                <Button size="small" variant="text" color="secondary" onClick={revinote.action.onSelect}>
+                  <IconArrowRotateClockwise className="size-3.5" aria-hidden />
+                  {revinote.retryLabel}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </header>
 
         {conversation.notes?.trim() ? (
@@ -1136,7 +1204,7 @@ function ConversationDetail({
           </section>
         ) : null}
 
-        {analysisPending || summary || processingError ? (
+        {analysisPending || summary || summaryFailed ? (
           <section className="group/conversation-section" aria-labelledby="conversation-summary-heading">
             <div className="flex min-h-6 items-center justify-between gap-3">
               <h2 id="conversation-summary-heading" className="font-medium text-slate-600 text-sm">
@@ -1146,26 +1214,14 @@ function ConversationDetail({
                 <CopyIcon value={summary} ariaLabel={t('Kopieer samenvatting')} className={conversationCopyStyle} />
               )}
             </div>
-            {processingError || analysisPending ? (
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p
-                  className="flex min-w-0 items-center gap-2 text-slate-500 text-sm"
-                  role={analysisPending ? 'status' : 'alert'}
-                >
-                  {analysisPending ? (
-                    <Spinner size="sm" />
-                  ) : (
-                    <IconCloudSimpleDisconnected className="size-4 shrink-0" aria-hidden />
-                  )}
-                  <span>{analysisPending ? t('Samenvatting maken…') : processingError}</span>
-                </p>
-                {retryable && onRetryRevinote ? (
-                  <Button size="small" variant="text" color="secondary" onClick={onRetryRevinote}>
-                    <IconArrowRotateClockwise className="size-3.5" aria-hidden />
-                    {t('Opnieuw proberen')}
-                  </Button>
-                ) : null}
-              </div>
+            {summaryFailed || analysisPending ? (
+              <p
+                className="mt-2 flex items-center gap-2 text-slate-500 text-sm"
+                role={analysisPending ? 'status' : 'alert'}
+              >
+                {analysisPending ? <Spinner size="sm" /> : null}
+                {analysisPending ? t('Samenvatting maken…') : t('Samenvatting maken mislukt')}
+              </p>
             ) : null}
             {analysisPending ? (
               <ConversationProcessingLines />
@@ -1512,15 +1568,9 @@ export function DayDashboard({
                 selectedConversation.source === 'revinote' && selectedConversation.externalId
                   ? `https://www.revinote.com/app/reports/${encodeURIComponent(selectedConversation.externalId)}`
                   : undefined,
-              revinoteAction:
-                !offlineMode &&
-                revinotePostProcess.available &&
-                !conversationAnalysisPending(selectedConversation.processing)
-                  ? {
-                      state: revinotePostProcess.state,
-                      onSelect: () => void revinotePostProcess.postProcess(),
-                    }
-                  : undefined,
+              revinoteAction: revinotePostProcess.action
+                ? { ...revinotePostProcess.action, state: revinotePostProcess.state }
+                : undefined,
             }}
           />
         </DashboardPageHeader>
@@ -1530,13 +1580,7 @@ export function DayDashboard({
         className={`flex grow flex-col gap-8 ${selectedConversation ? 'px-6 py-10 sm:px-10 md:py-12 lg:px-10' : 'py-8 md:py-12'}`}
       >
         {selectedConversation ? (
-          <ConversationDetail
-            day={day}
-            conversation={selectedConversation}
-            revinoteState={revinotePostProcess.state}
-            revinoteError={revinotePostProcess.error}
-            onRetryRevinote={revinotePostProcess.available ? () => void revinotePostProcess.postProcess() : undefined}
-          />
+          <ConversationDetail day={day} conversation={selectedConversation} revinote={revinotePostProcess} />
         ) : (
           <>
             <header>

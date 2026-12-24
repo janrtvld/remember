@@ -47,6 +47,7 @@ function seedProcessingConversations(profile: string) {
             startTime: '10:00',
             endTime: '10:01',
             title: ambiguousId,
+            summary: 'Saved summary before the upload',
             description: '',
             processing: 'processing',
             processingProvider: 'revinote',
@@ -248,6 +249,14 @@ export async function revinoteProcessingRecoveryQa(options: {
       ambiguousId
     )
     assert.equal(presigns, 0, 'A failed startup sync must expose queued errors without uploading')
+    const detailUrl = new URL('/conversations/conversation/', target.url())
+    detailUrl.searchParams.set('id', dayId)
+    detailUrl.searchParams.set('conversation', `episode:${ambiguousId}`)
+    await target.goto(detailUrl.href)
+    await target.getByRole('button', { name: 'Reconnect Revinote', exact: true }).waitFor()
+    await target.getByText('Saved summary before the upload', { exact: true }).waitFor()
+    assert.equal(await target.getByText('Couldn’t create a summary').count(), 0)
+    options.checks.push('Failed sync offers reconnect alongside the saved summary without claiming summary failure')
     failSync = false
     let releaseSync!: () => void
     syncGate = new Promise<void>((resolve) => {
@@ -381,18 +390,10 @@ export async function revinoteProcessingRecoveryQa(options: {
     while (uploads <= uploadsBeforeRestart && Date.now() < retryDeadline) await delay(25)
     assert(uploads > uploadsBeforeRestart, 'Restarted processing must retry a recoverable upload')
     assert.equal(ambiguousCompletions, 1, 'Restart must not retry ambiguous completion automatically')
-    const manualError = await target.evaluate(
-      async ({ dayId, episodeId }) => {
-        try {
-          await window.remember.postProcessConversationWithRevinote(dayId, `episode:${episodeId}`)
-          return null
-        } catch (error) {
-          return String(error)
-        }
-      },
-      { dayId, episodeId: ambiguousId }
-    )
-    assert(manualError?.includes('revinote-post-process-state-unknown'))
+    await target.goto(detailUrl.href)
+    await target.getByRole('button', { name: 'Retry with Revinote', exact: true }).click()
+    await target.getByText('The previous upload status is unknown. Check Revinote before trying again.').waitFor()
+    await target.getByText('Saved summary before the upload', { exact: true }).waitFor()
     assert.equal(ambiguousCompletions, 2, 'Manual retry must retry completion with the same ambiguous upload key')
     assert.equal(submitted, false, 'The ambiguous retry must not create a meeting')
     const pending = JSON.parse(readFileSync(join(directory, 'post-processing.json'), 'utf8'))

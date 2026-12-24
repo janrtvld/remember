@@ -897,7 +897,8 @@ async function smoke(fixture: ReturnType<typeof seedProfile>) {
         `${webUrl}/conversations/conversation/?id=${day.id}&conversation=${encodeURIComponent(`episode:${conversation.episodeId}`)}`
       )
       await target.getByRole('heading', { name: conversation.title, exact: true }).waitFor()
-      await target.getByText('Couldn’t create a summary', { exact: true }).waitFor()
+      await target.getByText('Revinote is unavailable in Offline mode.', { exact: true }).waitFor()
+      assert.equal(await target.getByRole('button', { name: 'Retry with Revinote' }).count(), 0)
       await target.getByRole('button', { name: `More options for ${conversation.title}`, exact: true }).click()
       const openedAt = performance.now()
       await target.getByRole('menuitem', { name: 'Delete conversation', exact: true }).click()
