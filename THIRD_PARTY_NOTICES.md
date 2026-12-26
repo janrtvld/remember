@@ -301,7 +301,7 @@ Electron and Chromium notices are included separately beside this file. The bund
   Included notices: 71
 - **@typescript/typescript-darwin-arm64@7.0.2** — Apache-2.0
   Source: https://github.com/microsoft/TypeScript.git
-  Included notices: 108, 109
+  Included notices: 109, 110
 - **@ungap/structured-clone@1.4.0** — ISC
   Source: git+https://github.com/ungap/structured-clone.git
   Included notices: 101
@@ -758,6 +758,9 @@ Electron and Chromium notices are included separately beside this file. The bund
   Source: git+https://github.com/csukuangfj/sherpa-onnx.git
 - **sherpa-onnx-node@2.0.1** — Apache-2.0
   Source: git+https://github.com/csukuangfj/sherpa-onnx.git
+- **sonner@2.0.8** — MIT
+  Source: git+https://github.com/emilkowalski/sonner.git
+  Included notices: 107
 - **source-map-js@1.2.2** — BSD-3-Clause
   Source: 7rulnik/source-map-js
   Included notices: 60
@@ -781,7 +784,7 @@ Electron and Chromium notices are included separately beside this file. The bund
   Included notices: 45
 - **tailwind-merge@3.7.0** — MIT
   Source: https://github.com/dcastil/tailwind-merge.git
-  Included notices: 107
+  Included notices: 108
 - **tailwindcss@4.3.4** — MIT
   Source: https://github.com/tailwindlabs/tailwindcss.git
   Included notices: 53
@@ -805,7 +808,7 @@ Electron and Chromium notices are included separately beside this file. The bund
   Included notices: 48
 - **typescript@7.0.2** — Apache-2.0
   Source: https://github.com/microsoft/TypeScript.git
-  Included notices: 108, 109
+  Included notices: 109, 110
 - **unified@11.0.5** — MIT
   Source: unifiedjs/unified
   Included notices: 102
@@ -6530,6 +6533,34 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### Notice 107
 
+sonner@2.0.8 (LICENSE.md)
+
+````text
+MIT License
+
+Copyright (c) 2023 Emil Kowalski
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+````
+
+### Notice 108
+
 tailwind-merge@3.7.0 (LICENSE.md)
 
 ````text
@@ -6556,7 +6587,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### Notice 108
+### Notice 109
 
 @typescript/typescript-darwin-arm64@7.0.2 (LICENSE); typescript@7.0.2 (LICENSE)
 
@@ -6618,7 +6649,7 @@ If the Work includes a "NOTICE" text file as part of its distribution, then any 
 END OF TERMS AND CONDITIONS
 ````
 
-### Notice 109
+### Notice 110
 
 @typescript/typescript-darwin-arm64@7.0.2 (NOTICE.txt); typescript@7.0.2 (NOTICE.txt)
 
