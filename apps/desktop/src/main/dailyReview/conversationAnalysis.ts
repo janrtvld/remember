@@ -1,6 +1,7 @@
 import type { ConversationClassification, ConversationConfidence, DailyReviewMoment } from '@remember/shared'
 import { createAgentError } from './agentErrors'
 import { parseJsonResponse } from './agentResponse'
+import { directlyAssignedSpeech } from './directlyAssignedSpeech'
 
 const CLASSIFICATIONS = new Set<ConversationClassification>(['conversation', 'media', 'insufficient'])
 const CONFIDENCE_LEVELS = new Set<ConversationConfidence>(['high', 'medium', 'low'])
@@ -64,7 +65,7 @@ export function parseConversationClassification(output: string) {
   }
 }
 
-export function parseConversationSummary(output: string, moments: DailyReviewMoment[]) {
+export function parseConversationSummary(output: string, moments: DailyReviewMoment[], userName: string | null = null) {
   const value = parseJsonResponse(output) as {
     title?: unknown
     description?: unknown
@@ -86,24 +87,29 @@ export function parseConversationSummary(output: string, moments: DailyReviewMom
   ) {
     throw createAgentError('agent-invalid-response', 'Conversation summary did not match the required shape.')
   }
+  const actionPoints: string[] = []
+  const assignedActionIndexes: number[] = []
+  const quotes = new Set<string>()
+  for (const item of value.actionPoints) {
+    const text = item.text.trim()
+    const quote = normalizedQuote(item.evidenceQuote)
+    if (!text || !quote || quotes.has(quote) || HEDGED_ACTION_PATTERN.test(text)) continue
+    const addressee = /^(\p{L}[\p{L}'’-]*)(?:,| )/u.exec(quote)?.[1]
+    const request =
+      addressee && moments.some((moment) => directlyAssignedSpeech(text, quote, moment.transcript, addressee))
+    const commitment =
+      isExplicitSelfCommitment(quote) &&
+      moments.some((moment) => moment.source === 'microphone' && normalizedQuote(moment.transcript).includes(quote))
+    if (!request && !commitment) continue
+    if (request && addressee === userName?.toLowerCase()) assignedActionIndexes.push(actionPoints.length)
+    quotes.add(quote)
+    actionPoints.push(text)
+  }
   return {
     title: value.title.trim(),
     description: value.description.trim(),
     summary: value.summary.trim(),
-    actionPoints: value.actionPoints
-      .filter((item): item is { text: string; evidenceQuote: string } => {
-        if (typeof item !== 'object' || item === null) return false
-        const candidate = item as { text?: unknown; evidenceQuote?: unknown }
-        if (typeof candidate.text !== 'string' || typeof candidate.evidenceQuote !== 'string') return false
-        const quote = normalizedQuote(candidate.evidenceQuote)
-        if (!quote || !isExplicitSelfCommitment(quote) || HEDGED_ACTION_PATTERN.test(candidate.text.trim())) {
-          return false
-        }
-        return moments.some(
-          (moment) => moment.source === 'microphone' && normalizedQuote(moment.transcript).includes(quote)
-        )
-      })
-      .map((item) => item.text.trim())
-      .filter(Boolean),
+    actionPoints,
+    ...(assignedActionIndexes.length ? { assignedActionIndexes } : {}),
   }
 }

@@ -22,6 +22,10 @@ const bridge: RememberBridge = {
   onDays: (listener) => subscription(CHANNELS.daysChanged, listener),
   onMemoryChanged: (listener) => subscription(CHANNELS.memoryChanged, listener),
   listWorkItems: () => ipcRenderer.invoke(CHANNELS.listWorkItems),
+  setConversationActionCompleted: (dayId, reference, actionId, text, completed) =>
+    ipcRenderer.invoke(CHANNELS.setConversationActionCompleted, dayId, reference, actionId, text, completed),
+  adoptConversationAction: (dayId, reference, actionId, text) =>
+    ipcRenderer.invoke(CHANNELS.adoptConversationAction, dayId, reference, actionId, text),
   createWorkItem: (input) => ipcRenderer.invoke(CHANNELS.createWorkItem, input),
   updateWorkItem: (itemId, input) => ipcRenderer.invoke(CHANNELS.updateWorkItem, itemId, input),
   updateWorkItemMetadata: (itemId, input) => ipcRenderer.invoke(CHANNELS.updateWorkItemMetadata, itemId, input),

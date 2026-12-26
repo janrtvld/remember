@@ -53,6 +53,13 @@ export function isExcludedContext(
   const bundleId = event.bundleId.trim().toLowerCase()
   const appName = event.appName.trim().toLowerCase()
   const browserContext = BROWSER_BUNDLE_IDS.has(bundleId) || BROWSER_NAMES.has(appName) || Boolean(event.url)
+  // Reviewing a generated day must never feed historical claims or private
+  // corrections back into capture, task inference or Wiki maintenance.
+  if (
+    /^(?:https?:\/\/)?127\.0\.0\.1:431[79](?:[/?#]|$)/i.test(event.url?.trim() ?? '') ||
+    /^Remember · Day review(?:$| [—–-] )/u.test(event.windowTitle.trim())
+  )
+    return true
   if (settings.excludePasswordManagers) {
     if (PASSWORD_MANAGER_BUNDLE_IDS.has(bundleId) || PASSWORD_MANAGER_NAMES.has(appName)) return true
   }

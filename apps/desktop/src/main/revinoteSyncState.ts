@@ -44,12 +44,3 @@ export function failedRevinotePostProcessEpisodes(
 export function preparedUploadCanRestart(stage: 'prepared' | 'uploaded', completeStatus: number) {
   return completeStatus === 400 && stage === 'prepared'
 }
-
-export function changedRevinoteMeetingIds(
-  knownVersions: ReadonlyMap<string, string>,
-  meetings: ReadonlyArray<{ id: string; updatedAt: string }>
-) {
-  return new Set(
-    meetings.filter((meeting) => knownVersions.get(meeting.id) !== meeting.updatedAt).map((meeting) => meeting.id)
-  )
-}

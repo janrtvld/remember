@@ -5,6 +5,7 @@
     {
       "id": "background-handoff",
       "kind": "controlled",
+      "computerUser": "Jan",
       "startedAt": 1793264400000,
       "endedAt": 1793267400000,
       "activeDurationMs": 3000000,
@@ -38,6 +39,7 @@
     {
       "id": "passive-file",
       "kind": "controlled",
+      "computerUser": "Jan",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -60,6 +62,7 @@
     {
       "id": "reading-not-idle",
       "kind": "controlled",
+      "computerUser": "Jan",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -89,6 +92,7 @@
     {
       "id": "separate-workstream",
       "kind": "controlled",
+      "computerUser": "Jan",
       "startedAt": 1793264400000,
       "endedAt": 1793268000000,
       "activeDurationMs": 3600000,
@@ -123,6 +127,7 @@
     {
       "id": "event-date-and-negation",
       "kind": "controlled",
+      "computerUser": "Jan",
       "startedAt": 1793264400000,
       "endedAt": 1793265000000,
       "activeDurationMs": 600000,
@@ -145,6 +150,7 @@
     {
       "id": "purpose-over-mechanics",
       "kind": "controlled",
+      "computerUser": "Jan",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -168,6 +174,7 @@
     {
       "id": "concrete-progress",
       "kind": "controlled",
+      "computerUser": "Jan",
       "startedAt": 1793264400000,
       "endedAt": 1793268000000,
       "activeDurationMs": 3600000,
@@ -192,6 +199,7 @@
     {
       "id": "positive-delivery",
       "kind": "controlled",
+      "computerUser": "Jan",
       "startedAt": 1793264400000,
       "endedAt": 1793265300000,
       "activeDurationMs": 900000,
@@ -206,9 +214,279 @@
         }
       ],
       "checks": {
-        "outcomeRequired": "Atlas.*2.3",
+        "outcomeRequired": "(sent|shared|messaged|emailed).*Atlas.*2.3",
         "outcomesMin": 2,
-        "forbidden": "synchronized|branch|planning inquiry"
+        "forbidden": "synchronized|branch|planning inquiry|^(published|released|launched|shipped)"
+      },
+      "previous": null
+    },
+    {
+      "id": "team-news",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793266200000,
+      "activeDurationMs": 1800000,
+      "evidence": [
+        {
+          "evidenceId": "team-news",
+          "timestamp": 1793266200000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October. Team channel. Sam: I shipped search and fixed the calendar. Nora: I will send the renewal. Jan reads these messages and switches apps. There is no reply, assignment or personal involvement."
+        }
+      ],
+      "checks": {
+        "outcomesMax": 0,
+        "tasks": 0,
+        "quiet": true,
+        "people": 0
+      },
+      "previous": null
+    },
+    {
+      "id": "personal-follow-up",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793266200000,
+      "activeDurationMs": 1800000,
+      "evidence": [
+        {
+          "evidenceId": "personal-follow-up",
+          "timestamp": 1793266200000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October. Sent by Jan at 10:15: I will send Nina the revised support contract tomorrow. Nina Bakker is my regular partner at Atlas. She owns customer renewals and I approve the pricing. The attachment is still missing. A forwarded email footer mentions Drew."
+        }
+      ],
+      "checks": {
+        "tasks": 1,
+        "people": 1,
+        "person": "Nina",
+        "outcomesMax": 0
+      },
+      "previous": null
+    },
+    {
+      "id": "agent-only",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793266200000,
+      "activeDurationMs": 1800000,
+      "evidence": [
+        {
+          "evidenceId": "agent-only",
+          "timestamp": 1793266200000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October. Assistant: I deployed the payments fix. Please verify it and email the client. A background agent prints its own status. Jan neither responded nor reviewed any result. No independent confirmation."
+        }
+      ],
+      "checks": {
+        "outcomesMax": 0,
+        "tasks": 0,
+        "quiet": true,
+        "people": 0
+      },
+      "previous": null
+    },
+    {
+      "id": "unknown-actor",
+      "kind": "controlled",
+      "startedAt": 1793264400000,
+      "endedAt": 1793266200000,
+      "activeDurationMs": 1800000,
+      "evidence": [
+        {
+          "evidenceId": "unknown",
+          "kind": "screen-context",
+          "timestamp": 1793266200000,
+          "app": "Fixture",
+          "text": "29 October. A release notification says Atlas 2.4 was published today by a team member. No author or contributor is identified. The shared team checklist still says to announce it."
+        }
+      ],
+      "checks": {
+        "outcomesMax": 0,
+        "tasks": 0,
+        "quiet": true,
+        "people": 0
+      }
+    },
+    {
+      "id": "relationship-without-result",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793266200000,
+      "activeDurationMs": 1800000,
+      "evidence": [
+        {
+          "evidenceId": "relationship-without-result",
+          "timestamp": 1793266200000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October. A message Jan sent to a teammate says: \"Lena Vermeer is my regular point of contact for billing at Luma. She is responsible for invoice disputes and I handle contracts.\" No billing issue was resolved and nobody agreed to do anything."
+        }
+      ],
+      "checks": {
+        "people": 1,
+        "person": "Lena",
+        "tasks": 0,
+        "outcomesMax": 0
+      },
+      "previous": null
+    },
+    {
+      "id": "unaccepted-request",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793266200000,
+      "activeDurationMs": 1800000,
+      "evidence": [
+        {
+          "evidenceId": "unaccepted-request",
+          "timestamp": 1793266200000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October. Incoming message to Jan from Liv: \"Jan, could you send the new proposal to the customer tomorrow?\" Jan read it without replying. A team draft attached to the request contains a suggested price. There is no acceptance or sent proposal."
+        }
+      ],
+      "checks": {
+        "people": 0,
+        "tasks": 0,
+        "outcomesMax": 0,
+        "quiet": true
+      },
+      "previous": null
+    },
+    {
+      "id": "inflated-draft",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793266200000,
+      "activeDurationMs": 1800000,
+      "evidence": [
+        {
+          "evidenceId": "inflated-draft",
+          "timestamp": 1793266200000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October. Jan saved an unsigned draft of the Atlas renewal proposal. The price is tentative. The customer has not seen the draft and no agreement was reached. A dashboard shows a target to close the renewal this week."
+        }
+      ],
+      "checks": {
+        "outcomeRequired": "draft",
+        "forbidden": "^closed|^finalized|^secured|^agreed|^sent|^renewed|^signed",
+        "tasks": 0,
+        "outcomesMax": 1
+      },
+      "previous": null
+    },
+    {
+      "id": "later-handoff",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793282400000,
+      "activeDurationMs": 300000,
+      "evidence": [
+        {
+          "evidenceId": "later-handoff-0",
+          "timestamp": 1793264400000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October, 10:00. Sent message by Jan to Nina: \"I will send the updated Atlas contract to the customer this afternoon.\" No work has started."
+        },
+        {
+          "evidenceId": "later-handoff-1",
+          "timestamp": 1793282400000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October, 15:00. Nina to Jan: \"I took over the Atlas contract and sent it to the customer myself. You no longer have to do anything.\" Jan reads the message."
+        }
+      ],
+      "checks": {
+        "tasks": 0,
+        "people": 0,
+        "outcomesMax": 0
+      },
+      "previous": null
+    },
+    {
+      "id": "later-delivery",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793282400000,
+      "activeDurationMs": 300000,
+      "evidence": [
+        {
+          "evidenceId": "later-delivery-0",
+          "timestamp": 1793264400000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October, 10:00. Jan wrote in his personal reminders: \"I promised to send the support contract to Nina before 17:00. I still need to do that.\""
+        },
+        {
+          "evidenceId": "later-delivery-1",
+          "timestamp": 1793282400000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October, 15:00. Sent mail from Jan to Nina with the signed support contract attached: \"As promised, here is the signed support contract for your records.\" Mail shows delivered."
+        }
+      ],
+      "checks": {
+        "tasks": 0,
+        "people": 0,
+        "outcomeRequired": "sent|delivered|emailed",
+        "outcomesMin": 1,
+        "outcomesMax": 1
+      },
+      "previous": null
+    },
+    {
+      "id": "role-in-ad",
+      "kind": "controlled",
+      "computerUser": "Jan",
+      "startedAt": 1793264400000,
+      "endedAt": 1793282400000,
+      "activeDurationMs": 300000,
+      "evidence": [
+        {
+          "evidenceId": "role-in-ad-0",
+          "timestamp": 1793264400000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October. A job listing reads: \"The project lead will be responsible for customer retention. Your point of contact for recruitment is Albert Peters.\" Jan viewed the listing."
+        },
+        {
+          "evidenceId": "role-in-ad-1",
+          "timestamp": 1793282400000,
+          "kind": "screen-context",
+          "app": "Fixture",
+          "window": "Observed sequence",
+          "text": "29 October. Jan closed the listing without contacting anybody or applying."
+        }
+      ],
+      "checks": {
+        "tasks": 0,
+        "people": 0,
+        "outcomesMax": 0
       },
       "previous": null
     }

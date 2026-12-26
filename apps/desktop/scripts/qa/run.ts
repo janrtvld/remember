@@ -47,7 +47,7 @@ import { codexWorkerQa, installCodexWorkerFixture } from './codexWorker'
 import { continuityQa } from './continuity'
 import { installDayPreparationQa, verifyDayPreparationQa } from './dayPreparation'
 import { dictationQa, installDictationFixture } from './dictation'
-import { edgeWidgetQa } from './edgeWidget'
+import { edgeWidgetQa, readyWidget } from './edgeWidget'
 import { edgeWidgetDockingQa } from './edgeWidgetDocking'
 import { edgeWidgetMenuQa } from './edgeWidgetMenu'
 import { inspectEvidence } from './evidence'
@@ -973,7 +973,10 @@ async function smoke(fixture: ReturnType<typeof seedProfile>) {
     updatedAt: '2020-01-01T13:00:00.000Z',
     participants: [],
     summary: 'Imported fixture',
-    actionItems: [],
+    actionItems: [
+      { label: 'Confirm fixture dates', done: false },
+      { label: 'Team review', done: false },
+    ],
     durationSeconds: 600,
     transcript: null,
   }
@@ -1032,6 +1035,33 @@ async function smoke(fixture: ReturnType<typeof seedProfile>) {
     [importedMeeting.id]
   )
   checks.push('Cached processed Revinote meetings are excluded during native startup')
+  const adopted = await target.evaluate(async (meetingId) => {
+    const day = (await window.remember.listDays()).find((day) =>
+      day.memory?.conversations.some((item) => item.externalId === meetingId)
+    )
+    if (!day) throw new Error('missing fixture')
+    const before = await window.remember.listWorkItems()
+    const args = [day.id, `external:${meetingId}`, `revinote:${meetingId}:action:0`, 'Confirm fixture dates'] as const
+    const checkArgs = [day.id, `external:${meetingId}`, `revinote:${meetingId}:action:1`, 'Team review'] as const
+    await window.remember.setConversationActionCompleted(...checkArgs, true)
+    const checked = (await window.remember.listDays())
+      .find((item) => item.id === day.id)
+      ?.memory?.conversations.find((item) => item.externalId === meetingId)?.actionPointItems?.[1]
+    const beforeAssignment = await window.remember.listWorkItems()
+    const first = await window.remember.adoptConversationAction(...args)
+    const repeated = await window.remember.adoptConversationAction(...args)
+    const after = await window.remember.listWorkItems()
+    return [
+      checked?.completed,
+      beforeAssignment.length - before.length,
+      after.length - before.length,
+      first.id === repeated.id,
+      first.sources[0]?.conversationReference,
+      after.some((item) => item.title === 'Team review'),
+    ]
+  }, importedMeeting.id)
+  assert.deepEqual(adopted, [true, 0, 1, true, `external:${importedMeeting.id}`, false])
+  checks.push('A meeting action can be checked locally without a Task. Assigning creates exactly one linked task.')
   await target.goto(`${webUrl}/conversations/`)
   await target.getByRole('button', { name: /Conversation preferences|Gespreksvoorkeuren/i }).click()
   const preferencesTitle = target.getByRole('heading', { name: /Conversation preferences|Gespreksvoorkeuren/i })
@@ -1297,9 +1327,8 @@ async function smoke(fixture: ReturnType<typeof seedProfile>) {
     false
   )
   assert(electron)
-  const widgetCreated = electron.waitForEvent('window')
   await widgetRestarted.evaluate(() => window.remember.updateSettings({ edgeWidgetEnabled: true }))
-  const restoredWidget = await widgetCreated
+  const restoredWidget = await readyWidget(electron, widgetRestarted)
   await restoredWidget.waitForURL('**/edge-widget/')
   await widgetRestarted.evaluate(() => window.remember.updateSettings({ edgeWidgetEnabled: false }))
   checks.push('Widget opt-out survives Electron restart and re-enabling recreates the native window')

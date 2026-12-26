@@ -12,6 +12,8 @@ import { mergeRevinoteMeetings } from '../../revinoteMeetings'
 import { DEFAULT_SETTINGS } from '../../settingsStore'
 import { parseDayMemory } from '../analysisFormat'
 import { COMPACTION_SEED_WINDOW_MS, ContextSnapshotCompactor } from '../contextCompaction'
+import { parseConversationSummary } from '../conversationAnalysis'
+import { conversationSummaryFromAnalysis } from '../conversationReconciliation'
 import { EvidenceStore } from '../evidenceStore'
 
 const paths: string[] = []
@@ -724,6 +726,105 @@ test('replaces speech-derived manual episodes with one authoritative recording e
     }
   )
   store.close()
+})
+
+test('a mixed meeting creates one task for the named user across analysis, restart and resync', () => {
+  const store = createStore()
+  const day = 'day-request'
+  const episodeId = 'episode-request'
+  store.upsertSession({
+    id: day,
+    startedAt: 1000,
+    endedAt: null,
+    activeDurationMs: 0,
+    moments: [],
+    appActivity: [],
+    contextMoments: [],
+    memory: null,
+    refresh: { status: 'idle', reason: null, targetThrough: null, error: null, progress: null, run: null },
+  })
+  store.syncConversationEpisodes(day, [
+    {
+      id: episodeId,
+      workdayId: day,
+      startedAt: 2000,
+      endedAt: 4000,
+      state: 'final',
+      surfaceKey: null,
+      provider: null,
+      boundaryReason: 'speech-gap',
+      segmentIds: ['speech'],
+      deletedAt: null,
+      automaticRevinoteProcessingBlocked: false,
+    },
+  ])
+  const actionPoints = [
+    { text: 'Nina to confirm dates', evidenceQuote: 'Nina, can you confirm the dates?' },
+    { text: 'Send the quote', evidenceQuote: 'Alex, could you send the quote?' },
+    { text: 'Call the client', evidenceQuote: 'I will call the client tomorrow.' },
+    { text: 'Forward the quote', evidenceQuote: 'Alex, could you send the quote?' },
+    { text: 'Publish notes', evidenceQuote: 'Alex, please publish the notes.' },
+  ]
+  const output = JSON.stringify({ title: 'Launch', description: 'Planning', summary: 'Follow-ups', actionPoints })
+  const moments = actionPoints.slice(0, 3).map(({ evidenceQuote }, index) => ({
+    id: String(index),
+    sessionId: day,
+    source: index === 2 ? ('microphone' as const) : ('system' as const),
+    startedAt: 2000,
+    durationMs: 500,
+    status: 'ready' as const,
+    transcript: evidenceQuote,
+  }))
+  const parsed = parseConversationSummary(output, moments, 'Alex')
+  assert.deepEqual(parsed.actionPoints, ['Nina to confirm dates', 'Send the quote', 'Call the client'])
+  assert.deepEqual(parsed.assignedActionIndexes, [1])
+  assert.equal(parseConversationSummary(output, moments, null).assignedActionIndexes, undefined)
+  store.upsertEpisodeAnalysis({
+    ...parsed,
+    id: 'analysis',
+    episodeId,
+    workdayId: day,
+    startedAt: 2000,
+    endedAt: 4000,
+    classification: 'conversation',
+    confidence: 'high',
+    reason: 'Live call',
+    sourceHash: 'request',
+    provider: 'codex',
+    model: 'fixture',
+    promptVersion: 3,
+    schemaVersion: 1,
+    generatedAt: 5000,
+  })
+  const file = paths[0]
+  assert(file)
+  store.close()
+  const reopened = new EvidenceStore(file)
+  const [analysis] = reopened.listEpisodeAnalyses(day)
+  assert(analysis)
+  const conversation = conversationSummaryFromAnalysis(1000, analysis)
+  const sync = () =>
+    reopened.synchronizeConversationActionPoints({
+      workdayId: day,
+      conversations: [conversation],
+      observedAt: 5000,
+      createMissing: 'assigned',
+    })
+  assert.equal(sync().created, 1)
+  assert.equal(sync().created, 0)
+  assert.deepEqual(
+    reopened.listWorkItems().map((item) => item.title),
+    ['Send the quote']
+  )
+  const checked = reopened.createWorkItem('Call the client', 'Planning', {
+    dayId: day,
+    conversation,
+    actionId: conversationActionPointItems(conversation)[2].id,
+    completed: true,
+  })
+  assert.equal(checked.lifecycle, 'completed')
+  assert.equal(sync().created, 0)
+  reopened.close()
 })
 
 test('migrates v9 conversation episodes without losing cached analyses', () => {

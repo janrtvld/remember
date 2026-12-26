@@ -126,6 +126,7 @@ function output(evidenceId = 'screen', quote = text) {
         },
         evidenceQuote: quote,
         ownership: 'user',
+        commitmentBasis: 'promise',
         notify: true,
       },
     ],
@@ -161,6 +162,17 @@ function applyDay(store: EvidenceStore, evidenceId = 'screen', workdayId = 'day'
   })
 }
 const allow = () => true
+
+test('a screen request is not a commitment even when the person is the named recipient', () => {
+  const f = fixture()
+  context(f.store)
+  const evidence = f.store.ambientTasks.batch(Date.now() + 31_000, allow, allow)
+  const result = output()
+  for (const item of result.proposed) item.commitmentBasis = 'request'
+  const plan = parseAmbientTaskPlan(result, evidence, 'Jan', [])
+  assert.deepEqual(plan.proposed, [])
+  assert.deepEqual(plan.notifyTitles, [])
+})
 
 test('ordinary Day analysis preserves rejected screen commitments across days and restart', () => {
   const f = fixture()

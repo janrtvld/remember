@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
-  changedRevinoteMeetingIds,
   failedRevinotePostProcessEpisodes,
   hasPendingRevinotePostProcesses,
   mergeRevinoteSyncMeetings,
@@ -61,23 +60,5 @@ describe('Revinote sync persistence', () => {
     assert.equal(preparedUploadCanRestart('prepared', 400), true)
     assert.equal(preparedUploadCanRestart('uploaded', 400), false)
     assert.equal(preparedUploadCanRestart('prepared', 500), false)
-  })
-
-  it('promotes action points only for new or changed meeting snapshots', () => {
-    const known = new Map([
-      ['unchanged', 'v1'],
-      ['changed', 'v1'],
-    ])
-
-    assert.deepEqual(
-      [
-        ...changedRevinoteMeetingIds(known, [
-          { id: 'unchanged', updatedAt: 'v1' },
-          { id: 'changed', updatedAt: 'v2' },
-          { id: 'new', updatedAt: 'v1' },
-        ]),
-      ],
-      ['changed', 'new']
-    )
   })
 })

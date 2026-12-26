@@ -1292,7 +1292,7 @@ export class EvidenceStore {
     workdayId: string
     conversations: ConversationSummary[]
     observedAt: number
-    createMissing?: boolean
+    createMissing?: boolean | 'assigned'
   }) {
     const result = { created: 0, linked: 0, updated: 0 }
 
@@ -1402,6 +1402,7 @@ export class EvidenceStore {
           }
 
           if (input.createMissing === false) continue
+          if (input.createMissing === 'assigned' && (!actionPoint.assignedToUser || actionPoint.completed)) continue
 
           const itemId = analyzedWorkItemId(['conversation-action', input.workdayId, reference, actionPoint.id])
           const lifecycle: WorkItemLifecycle = actionPoint.completed ? 'completed' : 'open'
@@ -1472,7 +1473,11 @@ export class EvidenceStore {
     return row ? this.hydrateWorkItem(row) : null
   }
 
-  createWorkItem(title: string, description: string): WorkItem {
+  createWorkItem(
+    title: string,
+    description: string,
+    meeting?: { dayId: string; conversation: ConversationSummary; actionId: string; completed: boolean }
+  ): WorkItem {
     const id = randomUUID()
     const now = Date.now()
     transaction(this.database, () => {
@@ -1482,17 +1487,46 @@ export class EvidenceStore {
            (id, title, description, prompt, context, return_last_move, return_unresolved, return_next_move,
             lifecycle, attention, created_at, updated_at, closed_at, user_edited_title, user_edited_description,
             day_synced_at, lifecycle_updated_at)
-           VALUES (?, ?, ?, '', '', 'Door jou aan Inbox toegevoegd.', ?, '', 'open', 'idle', ?, ?, NULL, 1, ?, 0, ?)`
+           VALUES (?, ?, ?, '', '', 'Door jou aan Inbox toegevoegd.', ?, '', ?, 'idle', ?, ?, ?, 1, ?, 0, ?)`
         )
-        .run(id, title.trim(), description.trim(), description.trim(), now, now, description.trim() ? 1 : 0, now)
-      this.database
-        .prepare(
-          `INSERT INTO work_item_source
+        .run(
+          id,
+          title.trim(),
+          description.trim(),
+          description.trim(),
+          meeting?.completed ? 'completed' : 'open',
+          now,
+          now,
+          meeting?.completed ? now : null,
+          description.trim() ? 1 : 0,
+          now
+        )
+      if (meeting) {
+        const { dayId, conversation, actionId } = meeting
+        this.database
+          .prepare(`INSERT INTO work_item_source
+          (id,work_item_id,kind,label,detail,workday_id,conversation_reference,conversation_action_id,conversation_start_time,observed_at,confidence)
+          VALUES (?,?,'meeting',?,'Door jou toegevoegd vanuit een gesprek.',?,?,?,?,?,1)`)
+          .run(
+            randomUUID(),
+            id,
+            conversation.title,
+            dayId,
+            conversationReference(conversation),
+            actionId,
+            conversation.startTime,
+            now
+          )
+      } else {
+        this.database
+          .prepare(
+            `INSERT INTO work_item_source
            (id, work_item_id, kind, label, detail, workday_id, conversation_reference,
             conversation_start_time, observed_at, confidence)
            VALUES (?, ?, 'manual', 'Handmatig toegevoegd', 'Door jou aan de Inbox toegevoegd.', NULL, NULL, NULL, ?, NULL)`
-        )
-        .run(randomUUID(), id, now)
+          )
+          .run(randomUUID(), id, now)
+      }
       this.insertWorkItemFact(id, 'created', 'user', 'Handmatig als werkitem toegevoegd.', now, null)
     })
     return this.requireWorkItem(id)
@@ -2663,10 +2697,19 @@ export class EvidenceStore {
       .prepare('SELECT * FROM episode_analysis WHERE workday_id = ? ORDER BY started_at, id')
       .all(workdayId) as DatabaseRow[]
     return rows.map((row) => {
-      let actionPoints: string[] = []
+      const actionPoints: string[] = []
+      const assignedActionIndexes: number[] = []
       try {
         const parsed = JSON.parse(stringValue(row.action_points_json)) as unknown
-        if (Array.isArray(parsed)) actionPoints = parsed.filter((value): value is string => typeof value === 'string')
+        if (Array.isArray(parsed)) {
+          for (const entry of parsed) {
+            if (typeof entry === 'string') actionPoints.push(entry)
+            else if (entry?.assignedToUser === true && typeof entry.text === 'string') {
+              assignedActionIndexes.push(actionPoints.length)
+              actionPoints.push(entry.text)
+            }
+          }
+        }
       } catch {
         // Invalid cached output is treated as having no action points.
       }
@@ -2683,6 +2726,7 @@ export class EvidenceStore {
         description: stringValue(row.description),
         summary: stringValue(row.summary),
         actionPoints,
+        ...(assignedActionIndexes.length ? { assignedActionIndexes } : {}),
         sourceHash: stringValue(row.source_hash),
         provider: stringValue(row.provider) as PersistedEpisodeAnalysis['provider'],
         model: stringValue(row.model),
@@ -2723,7 +2767,11 @@ export class EvidenceStore {
         analysis.title,
         analysis.description,
         analysis.summary,
-        JSON.stringify(analysis.actionPoints),
+        JSON.stringify(
+          analysis.actionPoints.map((text, index) =>
+            analysis.assignedActionIndexes?.includes(index) ? { text, assignedToUser: true } : text
+          )
+        ),
         analysis.sourceHash,
         analysis.provider,
         analysis.model,

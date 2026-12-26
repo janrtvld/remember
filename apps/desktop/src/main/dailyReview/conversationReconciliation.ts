@@ -40,7 +40,10 @@ export function conversationSummaryFromAnalysis(
     summary: summary.summary,
     actionPoints: summary.actionPoints,
   }
-  return { ...conversation, actionPointItems: conversationActionPointItems(conversation) }
+  const actionPointItems = conversationActionPointItems(conversation).map((action, index) =>
+    summary.assignedActionIndexes?.includes(index) ? { ...action, assignedToUser: true } : action
+  )
+  return { ...conversation, actionPointItems }
 }
 
 function timestampForDayTime(dayStartedAt: number, time: string) {

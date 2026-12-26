@@ -20,6 +20,7 @@ import {
   EVIDENCE_SYSTEM_PROMPT,
   FINAL_SYSTEM_PROMPT,
 } from '../src/main/dailyReview/dayAnalysisPrompts'
+import { dayChoices } from '../src/main/dailyReview/dayClaims'
 import { workItemsForPrompt } from '../src/main/dailyReview/workItemPrompt'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -204,11 +205,11 @@ async function run(entry: Case) {
       }
       const first = await infer(
         dayPrompts.EVIDENCE_SYSTEM_PROMPT,
-        dayPrompts.buildShardPrompt(shard, 0, 1, 'en', 'en-GB'),
+        dayPrompts.buildShardPrompt(shard, 0, 1, 'en', 'en-GB', userName),
         SHARD_ANALYSIS_SCHEMA,
         'shard'
       )
-      const analysis = parseShardAnalysis(first.finalResponse)
+      const analysis = parseShardAnalysis(first.finalResponse, shard, userName)
       const session = {
         id: 'quality-fixture',
         startedAt: now,
@@ -227,12 +228,13 @@ async function run(entry: Case) {
           'en-GB',
           [],
           [],
-          workItemsForPrompt(items)
+          workItemsForPrompt(items),
+          userName
         ),
         FINAL_ANALYSIS_SCHEMA,
         'final'
       )
-      const memory = parseDayMemory(second.finalResponse)
+      const memory = parseDayMemory(second.finalResponse, dayChoices([analysis], null))
       plan = {
         proposed: memory.openTasks ?? [],
         changes: memory.taskChanges ?? [],

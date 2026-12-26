@@ -620,8 +620,11 @@ export interface ConversationRecordingSource {
 export interface ConversationActionPoint {
   id: string
   text: string
-  /** Present for imported providers that expose completion in their meeting snapshot. */
   completed?: boolean
+  /** A local check or reopen takes precedence over a stale provider snapshot. */
+  completionEdited?: boolean
+  /** A direct named request verified against the original speech segment. */
+  assignedToUser?: boolean
 }
 
 export type ConversationIdentity = Pick<
@@ -665,6 +668,45 @@ export function conversationActionPointItems(conversation: ConversationSummary):
     const normalized = text.trim()
     return normalized ? [{ id: `${reference}:action:${index}`, text: normalized }] : []
   })
+}
+
+export function requireConversationAction(day: Day | undefined, reference: string, actionId: string, text: string) {
+  const conversation = resolveConversationReference(day?.memory?.conversations ?? [], reference)
+  if (!conversation || conversationReference(conversation) !== reference) throw new Error('conversation-not-found')
+  const actions = conversationActionPointItems(conversation)
+  const action = actions.find((candidate) => candidate.id === actionId)
+  if (!action || action.text !== text) throw new Error('conversation-action-changed')
+  return { conversation, actions, action }
+}
+
+export function updateConversationCheck(
+  day: Day,
+  reference: string,
+  actionId: string,
+  text: string,
+  completed: boolean,
+  workItems: readonly WorkItem[]
+): Day {
+  const { conversation, actions, action } = requireConversationAction(day, reference, actionId, text)
+  if (
+    !day.memory ||
+    typeof completed !== 'boolean' ||
+    workItemForConversationActionPoint(workItems, conversation, action)
+  ) {
+    throw new Error('conversation-action-changed')
+  }
+  const actionPointItems = actions.map((item) =>
+    item === action ? { ...item, completed, completionEdited: true } : item
+  )
+  return {
+    ...day,
+    memory: {
+      ...day.memory,
+      conversations: day.memory.conversations.map((item) =>
+        item === conversation ? { ...item, actionPointItems } : item
+      ),
+    },
+  }
 }
 
 /** Resolve stable references and old raw start-time links without guessing. */
@@ -741,6 +783,7 @@ export interface PersistedEpisodeAnalysis {
   description: string
   summary: string
   actionPoints: string[]
+  assignedActionIndexes?: number[]
   sourceHash: string
   provider: AgentProvider
   model: string
@@ -1066,6 +1109,7 @@ export interface DayAnalysisProvenance {
 }
 
 export interface DayMemory {
+  outcomeBasis?: 'personal-v1'
   analysisProvenance?: DayAnalysisProvenance
   summary: string
   currentFocus: string | null
@@ -1764,6 +1808,14 @@ export interface RememberBridge {
   onDays: (listener: (changes: DayChanges) => void) => () => void
   onMemoryChanged: (listener: () => void) => () => void
   listWorkItems: () => Promise<WorkItem[]>
+  setConversationActionCompleted: (
+    dayId: string,
+    reference: string,
+    actionId: string,
+    text: string,
+    completed: boolean
+  ) => Promise<void>
+  adoptConversationAction: (dayId: string, reference: string, actionId: string, text: string) => Promise<WorkItem>
   createWorkItem: (input: CreateWorkItemInput) => Promise<WorkItem>
   updateWorkItem: (itemId: string, input: UpdateWorkItemInput) => Promise<WorkItem>
   updateWorkItemMetadata: (itemId: string, input: UpdateWorkItemMetadataInput) => Promise<WorkItem>
@@ -1919,6 +1971,8 @@ export const CHANNELS = {
   daysChanged: 'remember:days-changed',
   memoryChanged: 'remember:memory-changed',
   listWorkItems: 'remember:work-items:list',
+  setConversationActionCompleted: 'remember:conversation:set-action-completed',
+  adoptConversationAction: 'remember:conversation:adopt-action',
   createWorkItem: 'remember:work-items:create',
   updateWorkItem: 'remember:work-items:update',
   updateWorkItemMetadata: 'remember:work-items:update-metadata',

@@ -7,6 +7,7 @@ import {
   type DayMemory,
 } from '@remember/shared'
 import { localDayKey, sessionLocalDay } from './dailyReview/dayLifecycle'
+import { preserveMeetingChecks } from './dailyReview/meetingActionChecks'
 import type { ImportedRevinoteMeeting } from './revinoteIntegration'
 
 const LONG_IMPORTED_MEETING_MS = 10 * 60_000
@@ -318,7 +319,7 @@ export function mergeRevinoteMeetings(
       (existing?.episodeId === sourceEpisodeId ? existing?.manualMeetingId : undefined)
     const notes = sourceConversation?.notes ?? existing?.notes
     const recordingSource = sourceConversation?.recordingSource ?? existing?.recordingSource
-    const conversation: ConversationSummary = {
+    const conversation: ConversationSummary = preserveMeetingChecks(previous?.conversation, {
       ...(sourceEpisodeId ? { episodeId: sourceEpisodeId } : {}),
       ...(manualMeetingId ? { manualMeetingId } : {}),
       ...(notes !== undefined ? { notes } : {}),
@@ -333,7 +334,7 @@ export function mergeRevinoteMeetings(
       ...(meeting.participants.length === 1 ? { otherParticipantName: meeting.participants[0] } : {}),
       source: 'revinote',
       externalId: meeting.id,
-    }
+    })
     const deletedConversationWindows = memory.deletedConversationWindows?.map((candidate) =>
       knownSourceWindow?.episodeId === candidate.episodeId && candidate.externalId !== meeting.id
         ? { ...candidate, externalId: meeting.id }

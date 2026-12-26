@@ -43,6 +43,7 @@ import {
   workItemForConversationActionPoint,
 } from '@remember/shared'
 import {
+  EllipsisVertical,
   Inbox as IconArrowInbox,
   RotateCw as IconArrowRotateClockwise,
   Check as IconCheckmark1Small,
@@ -58,6 +59,7 @@ import {
   Volume2 as IconVolumeFull,
   VolumeX as IconVolumeOff,
   AppWindow as IconWindowApp,
+  UserPlus,
 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -1139,16 +1141,35 @@ function ConversationDetail({
   const actionPoints = conversationActionPointItems(conversation)
   const transcriptEntries = transcriptForConversation(day, conversation)
 
-  async function toggleActionPoint(actionPointId: string) {
+  async function updateActionPoint(actionPointId: string, operation: 'toggle' | 'assign') {
     if (togglingActionId) return
     const actionPoint = actionPoints.find((candidate) => candidate.id === actionPointId)
     if (!actionPoint) return
     const workItem = workItemForConversationActionPoint(local.workItems, conversation, actionPoint)
-    if (!workItem) return
-
     setTogglingActionId(actionPointId)
     setActionError(null)
     try {
+      if (!workItem && operation === 'toggle') {
+        await window.remember.setConversationActionCompleted(
+          day.id,
+          conversationReference(conversation),
+          actionPoint.id,
+          actionPoint.text,
+          !actionPoint.completed
+        )
+        return
+      }
+      if (!workItem) {
+        const added = await window.remember.adoptConversationAction(
+          day.id,
+          conversationReference(conversation),
+          actionPoint.id,
+          actionPoint.text
+        )
+        local.upsertWorkItem(added)
+        return
+      }
+      if (operation === 'assign') return
       const updated = await window.remember.setWorkItemLifecycle(
         workItem.id,
         workItem.lifecycle === 'open' ? 'completed' : 'open'
@@ -1269,16 +1290,15 @@ function ConversationDetail({
               <ul className="mt-2 grid gap-0.5">
                 {actionPoints.map((actionPoint) => {
                   const workItem = workItemForConversationActionPoint(local.workItems, conversation, actionPoint)
-                  const completed = workItem?.lifecycle !== 'open' && workItem != null
+                  const completed = workItem ? workItem.lifecycle !== 'open' : Boolean(actionPoint.completed)
                   const toggling = togglingActionId === actionPoint.id
-                  if (!workItem) {
-                    return (
-                      <li key={actionPoint.id} className="flex min-h-8 items-start gap-2.5 py-1 text-slate-700 text-ui">
-                        <span className="mt-[0.45rem] size-1 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />
-                        <span className="min-w-0 leading-5">{actionPoint.text}</span>
-                      </li>
-                    )
-                  }
+                  const label = (
+                    <span
+                      className={`min-w-0 text-ui leading-5 ${completed ? 'text-slate-600 line-through decoration-slate-300' : 'text-slate-700'}`}
+                    >
+                      {actionPoint.text}
+                    </span>
+                  )
                   return (
                     <li
                       key={actionPoint.id}
@@ -1294,7 +1314,7 @@ function ConversationDetail({
                             : t('Markeer {title} als afgerond', { title: actionPoint.text })
                         }
                         title={completed ? t('Heropenen') : t('Afronden')}
-                        onClick={() => void toggleActionPoint(actionPoint.id)}
+                        onClick={() => void updateActionPoint(actionPoint.id, 'toggle')}
                         className="flex w-9 shrink-0 items-center justify-center rounded-l-lg outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-default"
                       >
                         <span
@@ -1312,18 +1332,41 @@ function ConversationDetail({
                           )}
                         </span>
                       </button>
-                      <Link
-                        href={inboxTaskHref({ taskKey: workItem.id })}
-                        className="flex min-w-0 flex-1 items-center rounded-r-lg py-2 pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400"
-                      >
-                        <span
-                          className={`min-w-0 text-ui leading-5 ${
-                            completed ? 'text-slate-600 line-through decoration-slate-300' : 'text-slate-700'
-                          }`}
+                      {workItem ? (
+                        <Link
+                          href={inboxTaskHref({ taskKey: workItem.id })}
+                          className="flex min-w-0 flex-1 items-center rounded-r-lg py-2 pr-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400"
                         >
-                          {actionPoint.text}
-                        </span>
-                      </Link>
+                          {label}
+                        </Link>
+                      ) : (
+                        <>
+                          <div className="flex min-w-0 flex-1 items-center py-2">{label}</div>
+                          <Menu>
+                            <MenuButton
+                              as={IconButton}
+                              size="compact"
+                              aria-label={t('Meer opties voor {title}', { title: actionPoint.text })}
+                              disabled={togglingActionId != null}
+                              className="mr-1 ml-2 shrink-0 cursor-pointer self-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 data-open:bg-slate-200/70 data-open:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
+                            >
+                              <EllipsisVertical className="size-4" aria-hidden="true" />
+                            </MenuButton>
+                            <DropdownMenuItems anchor="bottom end" className="mt-1 w-max origin-top-right">
+                              <MenuItem>
+                                <button
+                                  type="button"
+                                  className={dropdownItemStyle}
+                                  onClick={() => void updateActionPoint(actionPoint.id, 'assign')}
+                                >
+                                  <UserPlus aria-hidden="true" />
+                                  {t('Aan mij toewijzen')}
+                                </button>
+                              </MenuItem>
+                            </DropdownMenuItems>
+                          </Menu>
+                        </>
+                      )}
                     </li>
                   )
                 })}

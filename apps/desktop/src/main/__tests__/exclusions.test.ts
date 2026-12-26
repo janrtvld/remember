@@ -14,6 +14,16 @@ const settings = {
 }
 
 describe('exclusions', () => {
+  it('excludes the local review app even in an embedded browser without URL metadata', () => {
+    const event = { appName: 'Browser', bundleId: 'example.browser', windowTitle: '', text: '' }
+    for (const url of ['http://127.0.0.1:4317/', '127.0.0.1:4319/?day=1']) {
+      assert.equal(isExcludedContext({ ...event, url }, settings), true)
+    }
+    assert.equal(isExcludedContext({ ...event, windowTitle: 'Remember · Day review — Browser' }, settings), true)
+    assert.equal(isExcludedContext({ ...event, url: 'http://127.0.0.1:43170/' }, settings), false)
+    assert.equal(isExcludedContext({ ...event, text: 'Open http://127.0.0.1:4317/' }, settings), false)
+  })
+
   it('normalizes website input to a hostname', () => {
     assert.equal(normalizeWebsite('https://www.Example.com/private?q=1'), 'example.com')
     assert.equal(normalizeWebsite('not a domain'), null)

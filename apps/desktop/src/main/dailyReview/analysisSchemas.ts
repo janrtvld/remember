@@ -1,3 +1,4 @@
+import { claimKinds } from './dayClaims'
 import { GENERATED_TASK_DESCRIPTION_CHARACTER_LIMIT } from './workItemPrompt'
 
 const GENERATED_WIKI_SLUG_PATTERN =
@@ -19,90 +20,128 @@ const ATTENTION_INTERVAL_SCHEMA = {
   additionalProperties: false,
 }
 
+const DAY_PAGES = {
+  type: 'array',
+  maxItems: 4,
+  items: {
+    type: 'object',
+    properties: {
+      slug: {
+        type: 'string',
+        pattern: GENERATED_WIKI_SLUG_PATTERN,
+      },
+      title: { type: 'string', maxLength: 80 },
+      content: {
+        type: 'string',
+        description:
+          'For an existing page, describe only the specific proposed factual changes; a separate edit stage preserves the full current page. For a new page, provide the complete durable Markdown body.',
+      },
+      summary: { type: 'string', maxLength: 240 },
+      changeType: { type: 'string', enum: ['created', 'updated'] },
+      suggestedSpaceId: { type: ['string', 'null'], maxLength: 120 },
+    },
+    required: ['slug', 'title', 'content', 'summary', 'changeType', 'suggestedSpaceId'],
+    additionalProperties: false,
+  },
+} as const
+
+export const TASK_SCHEMA = {
+  type: 'object',
+  properties: {
+    id: { type: ['string', 'null'], maxLength: 80 },
+    titleChangeReason: {
+      type: ['string', 'null'],
+      enum: ['outcome', null],
+      description:
+        'Set outcome only when refining an existing generated substep title to its already established overall outcome. Use null for new tasks, cosmetic rewording, and user-edited titles.',
+    },
+    title: {
+      type: 'string',
+      maxLength: 90,
+      description:
+        'System-generated Inbox title: 2–5 words, target 32 characters, maximum 40. Preserve longer user-edited titles exactly.',
+    },
+    description: {
+      type: 'string',
+      maxLength: GENERATED_TASK_DESCRIPTION_CHARACTER_LIMIT,
+      description:
+        'The intended outcome and its supported remaining steps, in concise sentences or a short checklist. Keep related steps here instead of separate tasks; evidence belongs in context.',
+    },
+    prompt: { type: 'string', maxLength: 2400 },
+    aiSuggestion: {
+      type: ['string', 'null'],
+      maxLength: 200,
+      description:
+        'One short optional offer for a concrete result AI can deliver, in the user language. Null for physical errands, meetings, personal decisions or other human actions. Never invent preparation work.',
+    },
+    context: { type: 'string', maxLength: 2400 },
+    returnPoint: {
+      type: 'object',
+      properties: {
+        lastMove: { type: 'string', maxLength: 240 },
+        unresolved: { type: 'string', maxLength: 240 },
+        nextMove: { type: 'string', maxLength: 240 },
+      },
+      required: ['lastMove', 'unresolved', 'nextMove'],
+      additionalProperties: false,
+    },
+    source: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['conversation', 'task'] },
+        label: { type: 'string', maxLength: 80 },
+        detail: {
+          type: 'string',
+          maxLength: 52,
+          description: 'Inbox list subtitle: 3–7 words, target 40 characters.',
+        },
+        conversationStartTime: {
+          type: ['string', 'null'],
+          pattern: '^(?:[01]\\d|2[0-3]):[0-5]\\d$',
+        },
+        evidenceId: {
+          type: ['string', 'null'],
+          maxLength: 120,
+          description: 'Exact screen evidence id for task sources; null for conversation sources.',
+        },
+      },
+      required: ['kind', 'label', 'detail', 'conversationStartTime', 'evidenceId'],
+      additionalProperties: false,
+    },
+  },
+  required: [
+    'id',
+    'titleChangeReason',
+    'title',
+    'description',
+    'prompt',
+    'aiSuggestion',
+    'context',
+    'returnPoint',
+    'source',
+  ],
+  additionalProperties: false,
+} as const
+
 export const FINAL_ANALYSIS_SCHEMA = {
   type: 'object',
   properties: {
-    summary: { type: 'string', maxLength: 800 },
+    summary: { type: 'string', maxLength: 155 },
     currentFocus: { type: ['string', 'null'], maxLength: 90 },
-    outcomes: { type: 'array', maxItems: 4, items: { type: 'string', maxLength: 90 } },
+    outcomes: { type: 'array', maxItems: 4, items: { type: 'integer', minimum: 0 } },
     openTasks: {
       type: 'array',
       items: {
-        type: 'object',
+        ...TASK_SCHEMA,
         properties: {
-          id: { type: ['string', 'null'], maxLength: 80 },
-          titleChangeReason: {
-            type: ['string', 'null'],
-            enum: ['outcome', null],
-            description:
-              'Set outcome only when refining an existing generated substep title to its already established overall outcome. Use null for new tasks, cosmetic rewording, and user-edited titles.',
-          },
-          title: {
-            type: 'string',
-            maxLength: 90,
-            description:
-              'System-generated Inbox title: 2–5 words, target 32 characters, maximum 40. Preserve longer user-edited titles exactly.',
-          },
-          description: {
-            type: 'string',
-            maxLength: GENERATED_TASK_DESCRIPTION_CHARACTER_LIMIT,
-            description:
-              'The intended outcome and its supported remaining steps, in concise sentences or a short checklist. Keep related steps here instead of separate tasks; evidence belongs in context.',
-          },
-          prompt: { type: 'string', maxLength: 2400 },
-          aiSuggestion: {
-            type: ['string', 'null'],
-            maxLength: 200,
-            description:
-              'One short optional offer for a concrete result AI can deliver, in the user language. Null for physical errands, meetings, personal decisions or other human actions. Never invent preparation work.',
-          },
-          context: { type: 'string', maxLength: 2400 },
-          returnPoint: {
-            type: 'object',
-            properties: {
-              lastMove: { type: 'string', maxLength: 240 },
-              unresolved: { type: 'string', maxLength: 240 },
-              nextMove: { type: 'string', maxLength: 240 },
-            },
-            required: ['lastMove', 'unresolved', 'nextMove'],
-            additionalProperties: false,
-          },
-          source: {
-            type: 'object',
-            properties: {
-              kind: { type: 'string', enum: ['conversation', 'task'] },
-              label: { type: 'string', maxLength: 80 },
-              detail: {
-                type: 'string',
-                maxLength: 52,
-                description: 'Inbox list subtitle: 3–7 words, target 40 characters.',
-              },
-              conversationStartTime: {
-                type: ['string', 'null'],
-                pattern: '^(?:[01]\\d|2[0-3]):[0-5]\\d$',
-              },
-              evidenceId: {
-                type: ['string', 'null'],
-                maxLength: 120,
-                description: 'Exact screen evidence id for task sources; null for conversation sources.',
-              },
-            },
-            required: ['kind', 'label', 'detail', 'conversationStartTime', 'evidenceId'],
-            additionalProperties: false,
+          ...TASK_SCHEMA.properties,
+          commitmentIndex: {
+            type: ['integer', 'null'],
+            minimum: 0,
+            description: 'Exact commitment index for new tasks, null for existing ones.',
           },
         },
-        required: [
-          'id',
-          'titleChangeReason',
-          'title',
-          'description',
-          'prompt',
-          'aiSuggestion',
-          'context',
-          'returnPoint',
-          'source',
-        ],
-        additionalProperties: false,
+        required: [...TASK_SCHEMA.required, 'commitmentIndex'],
       },
     },
     taskChanges: {
@@ -150,30 +189,8 @@ export const FINAL_ANALYSIS_SCHEMA = {
         additionalProperties: false,
       },
     },
-    knowledgeSuggestions: {
-      type: 'array',
-      maxItems: 4,
-      items: {
-        type: 'object',
-        properties: {
-          slug: {
-            type: 'string',
-            pattern: GENERATED_WIKI_SLUG_PATTERN,
-          },
-          title: { type: 'string', maxLength: 80 },
-          content: {
-            type: 'string',
-            description:
-              'For an existing page, describe only the specific proposed factual changes; a separate edit stage preserves the full current page. For a new page, provide the complete durable Markdown body.',
-          },
-          summary: { type: 'string', maxLength: 240 },
-          changeType: { type: 'string', enum: ['created', 'updated'] },
-          suggestedSpaceId: { type: ['string', 'null'], maxLength: 120 },
-        },
-        required: ['slug', 'title', 'content', 'summary', 'changeType', 'suggestedSpaceId'],
-        additionalProperties: false,
-      },
-    },
+    knowledgeSuggestions: DAY_PAGES,
+    peopleSuggestions: { ...DAY_PAGES, maxItems: 3 },
     timeline: {
       type: 'array',
       maxItems: 12,
@@ -212,6 +229,7 @@ export const FINAL_ANALYSIS_SCHEMA = {
     'projectAttention',
     'conversations',
     'knowledgeSuggestions',
+    'peopleSuggestions',
     'timeline',
   ],
   additionalProperties: false,
@@ -224,7 +242,23 @@ export const SHARD_ANALYSIS_SCHEMA = {
     facts: { type: 'array', items: { type: 'string' } },
     activities: { type: 'array', items: { type: 'string' } },
     audioConversations: { type: 'array', items: { type: 'string' } },
-    outcomes: { type: 'array', items: { type: 'string' } },
+    claims: {
+      type: 'array',
+      maxItems: 12,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          actor: { type: 'string', enum: ['user', 'other', 'agent', 'unknown'] },
+          kind: { type: 'string', enum: claimKinds },
+          basis: { type: 'string', enum: ['personal-statement', 'observed-action', 'reported-role', 'context'] },
+          text: { type: 'string', maxLength: 200 },
+          evidenceId: { type: 'string' },
+          quote: { type: 'string', minLength: 12, maxLength: 500 },
+        },
+        required: ['actor', 'kind', 'basis', 'text', 'evidenceId', 'quote'],
+      },
+    },
     decisions: { type: 'array', items: { type: 'string' } },
     actionPoints: { type: 'array', items: { type: 'string' } },
     openLoops: { type: 'array', items: { type: 'string' } },
@@ -249,7 +283,7 @@ export const SHARD_ANALYSIS_SCHEMA = {
     'facts',
     'activities',
     'audioConversations',
-    'outcomes',
+    'claims',
     'decisions',
     'actionPoints',
     'openLoops',

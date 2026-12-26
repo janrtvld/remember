@@ -3,6 +3,8 @@ import { findAgentExecutable } from '../agent'
 import { getUserName } from '../userName'
 import { parseClaudeResponse, parseJsonResponse } from './agentResponse'
 import { runAgentReliably } from './analyzer'
+import { reviewGuidance } from './dayFeedback'
+import { dailyReviewDirectory } from './evidenceRepository'
 import {
   PROACTIVE_EFFORT,
   type ProactiveContextInput,
@@ -41,6 +43,9 @@ export async function analyzeProactiveContext(
   input.signal.throwIfAborted()
   const projection = projectProactiveContext(snapshot)
   const contract = proactiveModelContract(snapshot)
+  const taskGuidance = snapshot.evidence.some((source) => source.kind !== 'day' && source.kind !== 'note')
+    ? reviewGuidance(dailyReviewDirectory(), 'task')
+    : ''
   const parse = (value: unknown) => parseProactivePlan(value, snapshot)
   return runAgentReliably(
     {
@@ -51,7 +56,7 @@ export async function analyzeProactiveContext(
       retryInvalidResponse: false,
       modelOverride: { provider: 'codex', model: input.model, effort: PROACTIVE_EFFORT },
       schema: contract.schema,
-      systemPrompt: contract.systemPrompt,
+      systemPrompt: [contract.systemPrompt, taskGuidance].filter(Boolean).join('\n'),
       prompt: JSON.stringify(projection),
       parseOutput: {
         claude: (output) => parse(parseClaudeResponse(output)),

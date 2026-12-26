@@ -9,6 +9,8 @@ import type {
 } from '@remember/shared'
 import { createAgentError } from './agentErrors'
 import { normalizeResponseValue, parseClaudeResponse, parseJsonResponse, responseShape } from './agentResponse'
+import type { AnalysisEvidenceShard } from './analysisContext'
+import { type DayChoices, type DayClaim, groundedClaims, selectedOutcomes, supportedTasks } from './dayClaims'
 import { MAX_ATTENTION_PROJECTS, normalizeAttentionIntervals } from './projectAttention'
 
 const WIKI_PAGE_SLUG_PATTERN =
@@ -16,6 +18,7 @@ const WIKI_PAGE_SLUG_PATTERN =
 
 export type ShardAnalysis = {
   range: string
+  claims?: DayClaim[]
   facts: string[]
   activities: string[]
   audioConversations: string[]
@@ -204,7 +207,7 @@ function isWikiPageUpdate(value: unknown): value is WikiPageUpdate {
   )
 }
 
-function normalizeDayMemory(value: unknown): Omit<DayMemory, 'refreshedAt' | 'coveredThrough'> {
+function normalizeDayMemory(value: unknown, choices?: DayChoices): Omit<DayMemory, 'refreshedAt' | 'coveredThrough'> {
   if (!value || typeof value !== 'object') {
     throw createAgentError(
       'agent-invalid-response',
@@ -218,15 +221,17 @@ function normalizeDayMemory(value: unknown): Omit<DayMemory, 'refreshedAt' | 'co
       `Final response was ${responseShape(value)}; summary was ${responseShape(memory.summary)}.`
     )
   }
-  const outcomes = normalizeStringList(memory.outcomes)
+  const outcomes = choices ? selectedOutcomes(memory.outcomes, choices) : normalizeStringList(memory.outcomes)
   const openTasks = normalizeCollection(memory.openTasks)
   const taskChanges = normalizeCollection(memory.taskChanges)
   const projectAttention = normalizeCollection(memory.projectAttention)
   const knowledgeSuggestions = normalizeCollection(memory.knowledgeSuggestions)
   const conversations = normalizeCollection(memory.conversations)
   const timeline = normalizeCollection(memory.timeline)
-  const validOpenTasks = openTasks.filter(isOpenTask)
-  const normalizedOpenTasks = validOpenTasks.map(normalizeOpenTask).filter((task) => task.title)
+  const validOpenTasks = openTasks.filter(isOpenTask).filter((task) => task.title.trim())
+  const normalizedOpenTasks = (choices ? supportedTasks(validOpenTasks, choices) : validOpenTasks).map(
+    normalizeOpenTask
+  )
   return {
     summary: memory.summary.trim(),
     currentFocus:
@@ -273,7 +278,15 @@ function normalizeDayMemory(value: unknown): Omit<DayMemory, 'refreshedAt' | 'co
       .filter((conversation) => conversation.title && conversation.description)
       .sort((first, second) => (timeInMinutes(first.startTime) ?? 0) - (timeInMinutes(second.startTime) ?? 0))
       .slice(0, 6),
-    knowledgeSuggestions: normalizeWikiPageUpdates(knowledgeSuggestions, 4),
+    knowledgeSuggestions: [
+      ...normalizeWikiPageUpdates('peopleSuggestions' in value ? value.peopleSuggestions : [], 3).filter((page) =>
+        page.slug.startsWith('people/')
+      ),
+      ...normalizeWikiPageUpdates(knowledgeSuggestions, 4),
+    ].filter(
+      (page, index, pages) =>
+        !page.slug.startsWith('people/') || pages.findIndex((other) => other.slug === page.slug) === index
+    ),
     timeline: timeline
       .filter(isCalendarBlock)
       .map((block) => ({
@@ -307,23 +320,31 @@ export function normalizeWikiPageUpdates(value: unknown, limit: number) {
     .slice(0, limit)
 }
 
-export function parseDayMemory(output: string) {
-  return normalizeDayMemory(parseJsonResponse(output))
+export function parseDayMemory(output: string, choices?: DayChoices) {
+  return normalizeDayMemory(parseJsonResponse(output), choices)
 }
 
-export function parseClaudeDayMemory(output: string) {
-  return normalizeDayMemory(parseClaudeResponse(output))
+export function parseClaudeDayMemory(output: string, choices?: DayChoices) {
+  return normalizeDayMemory(parseClaudeResponse(output), choices)
 }
 
-export function parseShardAnalysis(output: string) {
-  return normalizeShardAnalysis(parseJsonResponse(output))
+export function parseShardAnalysis(output: string, shard?: AnalysisEvidenceShard, userName: string | null = null) {
+  return normalizeShardAnalysis(parseJsonResponse(output), shard, userName)
 }
 
-export function parseClaudeShardAnalysis(output: string) {
-  return normalizeShardAnalysis(parseClaudeResponse(output))
+export function parseClaudeShardAnalysis(
+  output: string,
+  shard?: AnalysisEvidenceShard,
+  userName: string | null = null
+) {
+  return normalizeShardAnalysis(parseClaudeResponse(output), shard, userName)
 }
 
-function normalizeShardAnalysis(value: unknown): ShardAnalysis {
+function normalizeShardAnalysis(
+  value: unknown,
+  shard?: AnalysisEvidenceShard,
+  userName: string | null = null
+): ShardAnalysis {
   if (!value || typeof value !== 'object') {
     throw createAgentError(
       'agent-invalid-response',
@@ -331,9 +352,11 @@ function normalizeShardAnalysis(value: unknown): ShardAnalysis {
     )
   }
   const analysis = value as Partial<ShardAnalysis>
+  const claims = shard ? groundedClaims(analysis.claims, shard, userName) : undefined
   const invalidFields = [
     ...(typeof analysis.range === 'string' ? [] : ['range']),
     ...(['facts', 'activities', 'audioConversations', 'outcomes', 'decisions', 'actionPoints', 'openLoops'] as const)
+      .filter((field) => !(field === 'outcomes' && Array.isArray(analysis.claims)))
       .filter((field) => typeof analysis[field] !== 'string' && !Array.isArray(analysis[field]))
       .map((field) => field),
   ]
@@ -348,7 +371,8 @@ function normalizeShardAnalysis(value: unknown): ShardAnalysis {
     facts: normalizeStringList(analysis.facts),
     activities: normalizeStringList(analysis.activities),
     audioConversations: normalizeStringList(analysis.audioConversations),
-    outcomes: normalizeStringList(analysis.outcomes),
+    ...(claims ? { claims } : {}),
+    outcomes: claims ? [] : normalizeStringList(analysis.outcomes),
     decisions: normalizeStringList(analysis.decisions),
     actionPoints: normalizeStringList(analysis.actionPoints),
     openLoops: normalizeStringList(analysis.openLoops),

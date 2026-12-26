@@ -26,10 +26,13 @@ import {
   prepareRememberSearch,
   type RememberSearchResults,
   redactSensitiveCaptureText,
+  requireConversationAction,
   resolveConversationReference,
   type ScreenPermissionStatus,
   type SpeechSegment,
   searchRemember,
+  updateConversationCheck,
+  workItemForConversationActionPoint,
 } from '@remember/shared'
 import { app, type BrowserWindow, dialog, ipcMain, powerMonitor, shell, systemPreferences } from 'electron'
 import { checkAgent, getAgentStatuses, onAgentStatusChange, requireAgentSignIn } from '../agent'
@@ -63,7 +66,6 @@ import {
   syncRevinote,
 } from '../revinoteIntegration'
 import { mergeRevinoteMeetings, type RevinoteSourceWindow } from '../revinoteMeetings'
-import { changedRevinoteMeetingIds } from '../revinoteSyncState'
 import {
   getInterfaceLocale,
   getSettings,
@@ -350,7 +352,6 @@ let dataDeletionEpoch = 0
 const sessionDeletionEpochs = new Map<string, number>()
 const regeneratingMergedConversationDayIds = new Set<string>()
 const stateListeners = new Set<(state: DailyReviewState) => void>()
-const revinoteActionVersions = new Map<string, string>()
 function clearStopWatchdog(): void {
   if (!stopWatchdog) return
   clearTimeout(stopWatchdog)
@@ -2876,11 +2877,12 @@ async function performDayRefresh(sessionId: string, reason: DayRefreshReason, la
           analysisStartedAt: runStartedAt,
           observedAt: refreshedAt,
         })
-    store.synchronizeConversationActionPoints({
+    const meetingChanges = store.synchronizeConversationActionPoints({
       workdayId: sessionId,
+      // Most actions stay in the meeting. Only a verified named request enters Tasks.
       conversations: generatedMemory.conversations,
       observedAt: refreshedAt,
-      createMissing: dayMayApplyTasks,
+      createMissing: dayMayApplyTasks ? 'assigned' : false,
     })
     const reconciliationContext = await store.readContextMomentsAsync(sessionId)
     assertAnalysisPolicy()
@@ -2941,7 +2943,7 @@ async function performDayRefresh(sessionId: string, reason: DayRefreshReason, la
                 status: 'completed',
                 insights: memoryInsights(
                   { ...generatedMemory, knowledgeSuggestions: appliedKnowledge },
-                  workItemChanges.created
+                  workItemChanges.created + meetingChanges.created
                 ),
                 error: null,
               }
@@ -4308,6 +4310,33 @@ export function registerDailyReviewIpc({
     return { slug: result.slug, title: result.title, changeType: result.changeType }
   })
   ipcMain.handle(CHANNELS.listWorkItems, () => getEvidenceStore().listWorkItems())
+  ipcMain.handle(
+    CHANNELS.setConversationActionCompleted,
+    (_event, dayId: string, reference: string, actionId: string, text: string, completed: boolean) => {
+      if (!sessions.some((day) => day.id === dayId)) throw new Error('day-not-found')
+      updateSession(dayId, (day) =>
+        updateConversationCheck(day, reference, actionId, text, completed, getEvidenceStore().listWorkItems())
+      )
+    }
+  )
+  ipcMain.handle(
+    CHANNELS.adoptConversationAction,
+    (_event, dayId: string, reference: string, actionId: string, text: string) => {
+      const day = sessions.find((candidate) => candidate.id === dayId)
+      const { conversation, action } = requireConversationAction(day, reference, actionId, text)
+      const store = getEvidenceStore()
+      const linked = workItemForConversationActionPoint(store.listWorkItems(), conversation, action)
+      return (
+        linked ??
+        store.createWorkItem(action.text, conversation.description, {
+          dayId,
+          conversation,
+          actionId,
+          completed: Boolean(action.completed),
+        })
+      )
+    }
+  )
   ipcMain.handle(CHANNELS.createWorkItem, (_event, input: unknown) => {
     if (
       typeof input !== 'object' ||
@@ -4829,8 +4858,6 @@ export function startDailyReview(mainWindowGetter: () => BrowserWindow | null): 
   else getEvidenceStore().endOfflinePeriod(startedAt)
   const recoveredSessions = settleFailedRevinoteProcessing(recoverInterruptedSessions(readSessions()))
   const importedRevinoteMeetings = getImportedRevinoteMeetings()
-  revinoteActionVersions.clear()
-  for (const meeting of importedRevinoteMeetings) revinoteActionVersions.set(meeting.id, meeting.updatedAt)
   sessions = mergeRevinoteMeetings(
     recoveredSessions,
     importedRevinoteMeetings,
@@ -4838,7 +4865,7 @@ export function startDailyReview(mainWindowGetter: () => BrowserWindow | null): 
   ).map(restoreStoredManualMeetingConversations)
   removeTranscriptionInterruptionListener?.()
   removeTranscriptionInterruptionListener = subscribeTranscriptionInterruptions(recoverInterruptedTranscription)
-  synchronizeSessionConversationActionPoints(sessions, { createMissing: false })
+  synchronizeSessionConversationActionPoints(sessions)
   startProactiveContextWorker()
   const meetingsToResume: ManualMeeting[] = []
   const interruptedMeeting = getEvidenceStore().activeManualMeeting()
@@ -4916,32 +4943,9 @@ export function refreshImportedRevinoteMeetings(): void {
   const previousById = new Map(sessions.map((session) => [session.id, session]))
   sessions = settleFailedRevinoteProcessing(sessions)
   const importedMeetings = getImportedRevinoteMeetings()
-  const changedMeetingIds = changedRevinoteMeetingIds(revinoteActionVersions, importedMeetings)
   sessions = mergeRevinoteMeetings(sessions, importedMeetings, revinotePostProcessSourceWindows(sessions))
   const changedSessions = sessions.filter((session) => previousById.get(session.id) !== session)
-  synchronizeSessionConversationActionPoints(changedSessions, { createMissing: false })
-  for (const session of sessions) {
-    const changedConversations = (session.memory?.conversations ?? []).filter(
-      (conversation) =>
-        conversation.source === 'revinote' &&
-        conversation.externalId != null &&
-        changedMeetingIds.has(conversation.externalId)
-    )
-    if (!changedConversations.length) continue
-    getEvidenceStore().synchronizeConversationActionPoints({
-      workdayId: session.id,
-      conversations: changedConversations.filter((conversation) => {
-        if (!getSettings().liveTaskUpdates || !conversation.episodeId) return true
-        const episode = getEvidenceStore()
-          .listConversationEpisodes(session.id)
-          .find((entry) => entry.id === conversation.episodeId)
-        return !episode?.segmentIds.length
-      }),
-      observedAt: session.memory?.refreshedAt ?? Date.now(),
-    })
-  }
-  revinoteActionVersions.clear()
-  for (const meeting of importedMeetings) revinoteActionVersions.set(meeting.id, meeting.updatedAt)
+  synchronizeSessionConversationActionPoints(changedSessions)
   for (const session of changedSessions) writeSession(session)
   if (changedSessions.length || previousById.size !== sessions.length) {
     emitSessions()
@@ -4950,10 +4954,7 @@ export function refreshImportedRevinoteMeetings(): void {
   queueAutomaticRevinoteProcessing()
 }
 
-function synchronizeSessionConversationActionPoints(
-  sourceSessions: DailyReviewSession[],
-  options: { createMissing?: boolean } = {}
-) {
+function synchronizeSessionConversationActionPoints(sourceSessions: DailyReviewSession[]) {
   const store = getEvidenceStore()
   for (const session of sourceSessions) {
     const conversations = session.memory?.conversations ?? []
@@ -4962,7 +4963,7 @@ function synchronizeSessionConversationActionPoints(
       workdayId: session.id,
       conversations,
       observedAt: session.memory?.refreshedAt ?? Date.now(),
-      createMissing: options.createMissing,
+      createMissing: false,
     })
   }
 }

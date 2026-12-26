@@ -8,6 +8,7 @@ type Replacements = Record<string, string | number>
 
 const english: Record<string, string> = {
   Kompas: 'Compass',
+  'Aan mij toewijzen': 'Assign to me',
   'Space verwijderen': 'Delete space',
   'De space kon niet worden verwijderd.': 'The space could not be deleted.',
   'Deze space en alle pagina’s worden definitief van deze Mac verwijderd.':

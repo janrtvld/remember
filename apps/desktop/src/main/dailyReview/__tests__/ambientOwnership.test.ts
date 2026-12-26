@@ -83,6 +83,7 @@ test('a named recipient, third person or first-person speaker does not impersona
 test('direct second-person requests support natural Dutch and English task titles', () => {
   const assignments = [
     ['Jan, wil jij morgen een mail sturen?', 'Stuur een mail'],
+    ['Jan kun je morgen de klant bellen?', 'Bel de klant'],
     ['Jan, kun jij het voorstel opsturen?', 'Voorstel opsturen'],
     ['Jan, kun je morgen de klant bellen?', 'Bel de klant'],
     ['Jan, zou jij de planning bijwerken voor vrijdag?', 'Planning bijwerken'],

@@ -11,6 +11,16 @@ The private snapshot, original labels and original outputs are preserved outside
 - Capture time differs from event time. A reopened old message is not a new completion. Retrospective duration does not start at capture time. Preparation, indecision and agent claims do not prove external execution.
 - User-approved examples remain positive controls; omitting everything is not success.
 
+## Review a day on this Mac
+
+From a checkout with dependencies installed, double-click `Remember Review.command` or run `pnpm review` and open [Remember Review](http://127.0.0.1:4317). Leave the terminal running while you review. For a disposable fictional archive, use `pnpm review --demo` on port 4319.
+
+The first unreviewed day opens automatically. Choose a rating on any item, or use **Add note** to explain what happened and enter preferred wording. **Save & next** skips reviewed days. Reopen a day from the date menu to change a rating. A blank review marks the date reviewed without casting a vote.
+
+The local server opens the Remember profile's `daily-review/evidence.sqlite` read-only. It shows saved overviews, outcomes, linked meeting and observed tasks without user-edited titles, and People updates recorded for that day. It does not list the whole Wiki. Feedback is saved separately in `daily-review/day-feedback.sqlite`. Earlier rated versions remain available when a day changes.
+
+Day synthesis checks the last 14 reviewed dates. The background task writer uses only the task flags from these dates. Each flagged issue contributes one fixed instruction. A positive rating on a different item does not cancel it. For example, **Too long** asks for one sentence of at most 20 words. The review app sends no feedback to a provider. The updated Remember app sends the selected instructions during ordinary model calls. Corrections, preferred wording, counts and old review snapshots stay local. Saving never rewrites a day, deletes a task or publishes a page. If a new negative rating matches the overview or an outcome currently on that date, the next ordinary refresh starts from the original permitted evidence. It does this once per review, without seeding the model with the disputed headlines. The local review browser window is excluded from capture when its URL or window title identifies it.
+
 ## Repeatable evaluation
 
 `apps/desktop/scripts/benchmarkDayQuality.ts` runs the production evidence compaction, partitioning, shard prompt/schema/parser, and final prompt/schema/parser. It uses Remember's configured Codex model and effort with tools disabled. Every run stores the exact inputs, prompts, raw responses, parsed outputs, model usage, hashes and results. It never writes production Day memory.
@@ -22,7 +32,9 @@ TZ=Europe/Amsterdam pnpm --filter @remember/desktop exec tsx scripts/benchmarkDa
 
 Run names must be new to avoid overwriting evidence. `--cases=id,id` selects cases; `--corpus=PATH` supplies additional cases. `--candidate` loads the saved experimental `.qa/day-quality/dayAnalysisPrompts.candidate.ts`. The production prompt was restored after the candidate failed to show a consistent improvement. `--baseline` loads the frozen local `.qa/day-quality/dayAnalysisPrompts.before.ts`, which was captured before changes and has absolute imports to the production helper modules. This baseline file is local evidence, not part of a fresh checkout. Exact emitted prompts are stored per run so the comparison can be audited despite later helper changes.
 
-The committed corpus contains eight fictional controlled scenarios derived from failure categories, including background delegation, reading, passive windows, separate workstreams, wrong-day completion, profile changes, meaningful unfinished work, and positive delivery controls. Pattern checks are narrow proxies, not a general semantic judge. Inspect actual outputs; a word check must not mistake “not merged” for a completion claim.
+The original corpus contained eight fictional controlled scenarios derived from failure categories, including background delegation, reading, passive windows, separate workstreams, wrong-day completion, profile changes, meaningful unfinished work, and positive delivery controls. Pattern checks are narrow proxies, not a general semantic judge. Inspect actual outputs; a word check must not mistake “not merged” for a completion claim.
+
+Seven further cases cover a colleague’s announcement, an accepted follow-up with a regular contact, agent-only work, an unknown actor, a collaborator without any task, an unanswered request and an unsigned draft. Check for correct omission as well as recall. Three additional cases use separate morning and afternoon evidence to check a handoff, a completed promise and an incidental contact from a job ad. The collaborator cases also run the independent Wiki reviewer. Historical prompts require the matching historical response schema and parser to reproduce the original experiment.
 
 The real-data experiment uses 16 evenly sampled original records from two selected subjects, with no user labels included in model inputs. It is reconstructed input, not an exact historical replay: sampled observations do not establish attention duration, and a later send cannot be inferred from an earlier draft. Real-case output quality requires semantic review; no synthetic pass percentage should be presented as real-world accuracy.
 

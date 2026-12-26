@@ -7,8 +7,9 @@ import type {
   ManualMeeting,
   SpeechSegment,
 } from '@remember/shared'
-import { manualMeetingTitle } from '@remember/shared'
+import { conversationReference, manualMeetingTitle } from '@remember/shared'
 import { matchesDeletedConversation } from './conversationReconciliation'
+import { preserveMeetingChecks } from './meetingActionChecks'
 
 export { manualMeetingTitle } from '@remember/shared'
 
@@ -133,7 +134,12 @@ export function preserveManualMeetingConversations(
     reconciled.flatMap((conversation) => (conversation.manualMeetingId ? [conversation.manualMeetingId] : []))
   )
   return [
-    ...reconciled,
+    ...reconciled.map((item) =>
+      preserveMeetingChecks(
+        previous.find((old) => conversationReference(old) === conversationReference(item)),
+        item
+      )
+    ),
     ...previous.filter(
       (conversation) => conversation.manualMeetingId && !retainedMeetingIds.has(conversation.manualMeetingId)
     ),

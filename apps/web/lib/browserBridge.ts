@@ -24,14 +24,17 @@ import {
   parseInboxResult,
   type RememberBridge,
   type RevinoteConnectionStatus,
+  requireConversationAction,
   resolveConversationReference,
   resolveInterfaceLocale,
   searchRemember,
   type UpdateState,
+  updateConversationCheck,
   type WikiOverview,
   type WikiPage,
   type WikiPageHistory,
   type WorkItem,
+  workItemForConversationActionPoint,
 } from '@remember/shared'
 import { createBrowserAssistantBridge } from './browserAssistantBridge'
 
@@ -911,6 +914,7 @@ export function createBrowserBridge(): RememberBridge {
               ...(browserFixture.has('revinote-remote-only') ? { episodeId: undefined } : {}),
               source: 'revinote',
               externalId: 'browser-revinote-meeting',
+              actionPoints: [...(conversation.actionPoints ?? []), 'Share the agreed QA plan'],
             },
             ...rest,
           ],
@@ -1447,6 +1451,29 @@ export function createBrowserBridge(): RememberBridge {
       return () => memoryListeners.delete(listener)
     },
     listWorkItems: async () => workItems,
+    setConversationActionCompleted: async (dayId, reference, actionId, text, completed) => {
+      if (browserFixture.has('inbox-error')) throw new Error('browser-inbox-error')
+      replaceDay(dayId, (day) => updateConversationCheck(day, reference, actionId, text, completed, workItems))
+    },
+    adoptConversationAction: async (dayId, reference, actionId, text) => {
+      const day = days.find((candidate) => candidate.id === dayId)
+      const { conversation, action } = requireConversationAction(day, reference, actionId, text)
+      const linked = workItemForConversationActionPoint(workItems, conversation, action)
+      if (linked) return linked
+      const task = await window.remember.createWorkItem({ title: text, description: conversation.description })
+      task.sources = [
+        {
+          ...task.sources[0],
+          kind: 'meeting',
+          workdayId: dayId,
+          label: conversation.title,
+          conversationReference: reference,
+          conversationActionId: actionId,
+          conversationStartTime: conversation.startTime,
+        },
+      ]
+      return action.completed ? window.remember.setWorkItemLifecycle(task.id, 'completed') : task
+    },
     createWorkItem: async (input) => {
       if (browserFixture.has('inbox-error')) throw new Error('browser-inbox-error')
       const now = Date.now()
