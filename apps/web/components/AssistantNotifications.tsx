@@ -1,10 +1,8 @@
 import { useI18n } from '@internal/locales'
 import type { AssistantConversation } from '@remember/shared'
-import { CircleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Toaster, toast } from 'sonner'
+import { toast } from 'sonner'
 
-const toasterId = 'agent'
 const errorId = 'agent-error'
 const replyFailureId = 'agent-reply-failure'
 
@@ -27,7 +25,6 @@ export function AssistantNotifications({
   useEffect(() => {
     if (!error) return
     toast.error(error, {
-      toasterId,
       id: errorId,
       duration: canRetry ? Infinity : 5000,
       dismissible: !canRetry,
@@ -70,7 +67,7 @@ export function AssistantNotifications({
     )
       return
     if (reply.id === last?.id && last.status === 'failed') return
-    toast.error(t('De agent kon dit antwoord niet afronden.'), { toasterId, id: replyFailureId })
+    toast.error(t('De agent kon dit antwoord niet afronden.'), { id: replyFailureId })
   }, [conversation, error, t])
 
   useEffect(
@@ -80,20 +77,5 @@ export function AssistantNotifications({
     []
   )
 
-  return (
-    <Toaster
-      id={toasterId}
-      position="top-center"
-      offset={16}
-      mobileOffset={12}
-      theme="system"
-      duration={5000}
-      visibleToasts={1}
-      style={{ position: 'absolute', width: 'min(22rem, calc(100% - 2rem))', zIndex: 30 }}
-      icons={{ error: <CircleAlert className="size-4 text-danger-700" aria-hidden /> }}
-      toastOptions={{
-        style: { width: '100%', borderRadius: '0.875rem', padding: '0.75rem 1rem', boxShadow: 'var(--shadow-soft)' },
-      }}
-    />
-  )
+  return null
 }

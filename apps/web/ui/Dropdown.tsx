@@ -6,7 +6,7 @@ import type { ComponentProps } from 'react'
 import { twMerge } from 'tailwind-merge'
 
 const dropdownPanelStyle =
-  'z-50 rounded-xl bg-white p-1 shadow-raised outline-none transition-[opacity,transform] duration-100 ease-out data-closed:scale-[0.98] data-closed:opacity-0 motion-reduce:transition-none'
+  'z-50 rounded-xl bg-white p-1 shadow-raised outline-none transition-[opacity,scale] duration-150 ease-out data-closed:scale-[0.98] data-closed:opacity-0 motion-reduce:transition-none'
 
 export const dropdownItemStyle =
   'flex h-8 w-full cursor-pointer select-none items-center gap-2 rounded-lg px-2.5 text-left font-medium text-slate-600 text-sm outline-none transition-colors duration-100 ease-out hover:bg-slate-100 hover:text-slate-900 data-focus:bg-slate-100 data-focus:text-slate-900 [&>svg]:size-3.5 [&>svg]:shrink-0 motion-reduce:transition-none'

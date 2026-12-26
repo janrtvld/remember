@@ -46,10 +46,10 @@ export function Button({
       aria-disabled={disabled || undefined}
       onClick={onClick}
       className={twMerge(
-        'inline-flex shrink-0 items-center justify-center gap-2 rounded-xl transition-[transform,filter,background-color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500',
+        'inline-flex shrink-0 items-center justify-center gap-2 rounded-xl transition-[scale,filter,background-color] duration-150 ease-out motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500',
         size === 'small'
-          ? 'px-3 py-2 text-sm font-semibold active:scale-[0.95]'
-          : 'px-8 py-3 text-base font-bold active:scale-[0.98] md:text-lg',
+          ? 'px-3 py-2 text-sm font-semibold motion-safe:active:scale-[0.95]'
+          : 'px-8 py-3 text-base font-bold motion-safe:active:scale-[0.98] md:text-lg',
         variant === 'primary'
           ? 'bg-brand-gradient text-slate-100 hover:brightness-110 hover:text-white'
           : variant === 'secondary'
@@ -93,7 +93,7 @@ export function Logo({
       <Link
         href="/"
         aria-label={homeLabel}
-        className="flex items-center rounded-lg transition-transform duration-150 active:scale-[0.96] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
+        className="flex items-center rounded-lg transition-transform duration-150 ease-out motion-reduce:transition-none motion-safe:active:scale-[0.96] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
       >
         <Image src="/wordmark.svg" width={5108} height={710} alt="" className="h-3 w-auto" priority />
       </Link>
@@ -104,7 +104,7 @@ export function Logo({
     <Link
       href="/"
       aria-label={homeLabel}
-      className="flex items-center gap-1.5 rounded-lg transition-transform duration-150 active:scale-[0.96] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
+      className="flex items-center gap-1.5 rounded-lg transition-transform duration-150 ease-out motion-reduce:transition-none motion-safe:active:scale-[0.96] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
     >
       <Image src="/logo.svg" width={96} height={96} alt="" className="size-6" priority />
       {noText ? null : (

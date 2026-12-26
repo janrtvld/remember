@@ -14,7 +14,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { modelSetupPresentation } from './modelSetupPresentation'
 
 const controlButtonClassName =
-  'outline-none transition-[background-color,border-color,color,transform] duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.96] disabled:bg-slate-50 disabled:text-slate-400 disabled:text-opacity-100 motion-reduce:transition-none'
+  'outline-none transition-[background-color,border-color,color,scale] duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-safe:active:scale-[0.96] disabled:bg-slate-50 disabled:text-slate-400 disabled:text-opacity-100 motion-reduce:transition-none'
 
 function PreferenceRow({
   title,

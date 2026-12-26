@@ -110,13 +110,20 @@
   align-items: center;
   gap: 6px;
   min-height: 44px;
+  touch-action: manipulation;
   color: oklch(var(--neutral-600));
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.landing-hero-link:hover {
+@media (hover: hover) and (pointer: fine) {
+  .landing-hero-link:hover {
+    color: oklch(var(--neutral-900));
+  }
+}
+
+.landing-hero-link:active {
   color: oklch(var(--neutral-900));
 }
 

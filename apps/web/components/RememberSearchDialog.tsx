@@ -16,6 +16,7 @@ import {
   useDeferredValue,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -125,14 +126,12 @@ function SearchResultRow({
   result,
   query,
   active,
-  id,
   onActivate,
   onOpen,
 }: {
   result: SearchResult
   query: string
   active: boolean
-  id: string
   onActivate: () => void
   onOpen: () => void
 }) {
@@ -149,13 +148,14 @@ function SearchResultRow({
   return (
     <li className="min-w-0">
       <button
-        id={id}
         type="button"
         aria-current={active ? 'true' : undefined}
-        onMouseMove={onActivate}
+        onMouseMove={(event) => {
+          if (event.movementX || event.movementY) onActivate()
+        }}
         onFocus={onActivate}
         onClick={onOpen}
-        className={`group flex min-w-0 w-full max-w-full items-center gap-3 overflow-hidden rounded-lg px-3 py-2.5 text-left outline-none transition-colors duration-100 motion-reduce:transition-none ${
+        className={`group flex min-w-0 w-full max-w-full items-center gap-3 overflow-hidden rounded-lg px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 ${
           active ? 'bg-slate-100' : 'hover:bg-slate-50'
         }`}
       >
@@ -174,16 +174,14 @@ function SearchResultRow({
         </span>
         <IconChevronRight
           aria-hidden="true"
-          className={`size-3.5 shrink-0 transition-[color,transform] duration-100 motion-reduce:transition-none ${
-            active ? 'translate-x-px text-slate-500' : 'text-slate-300'
-          }`}
+          className={`size-3.5 shrink-0 ${active ? 'text-slate-500' : 'text-slate-300'}`}
         />
       </button>
     </li>
   )
 }
 
-export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function RememberSearchDialog({ onClose }: { onClose: () => void }) {
   const local = useLocalBridge()
   const { days, loadAllWikiPages } = local
   const { dateLocale, t } = useI18n()
@@ -191,9 +189,9 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
   const inputRef = useRef<HTMLInputElement>(null)
   const listId = useId()
   const [query, setQuery] = useState('')
-  const deferredQuery = useDeferredValue(query)
-  const searchQuery = open ? deferredQuery : ''
-  const [activeIndex, setActiveIndex] = useState(0)
+  const searchQuery = useDeferredValue(query)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [selection, setSelection] = useState<{ key: string; keyboard: boolean } | null>(null)
   const [wikiSearchLoadStatus, setWikiSearchLoadStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const wikiSearchRequestRef = useRef(0)
   const previousDays = useRef(days)
@@ -232,7 +230,7 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
 
   useEffect(() => {
     const bridge = local.bridge
-    if (!open || !query.trim() || !bridge) return
+    if (!query.trim() || !bridge) return
     let cancelled = false
     let started = false
     setContentSearch({ query, locale: dateLocale, epoch: sourceEpoch, status: 'loading' })
@@ -252,12 +250,34 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
       window.clearTimeout(timer)
       if (started) void bridge.searchDays('', dateLocale).catch(() => {})
     }
-  }, [open, query, dateLocale, sourceEpoch, local.bridge])
+  }, [query, dateLocale, sourceEpoch, local.bridge])
   const wikiResults = useMemo(
     () => searchWikiPages(local.wikiOverview?.spaces ?? [], local.wikiBySpace, searchQuery),
     [local.wikiBySpace, local.wikiOverview?.spaces, searchQuery]
   )
-  const allResults: SearchResult[] = [...wikiResults, ...results.days, ...results.conversations, ...results.timeline]
+  const groups = [
+    { title: t('Wiki'), items: wikiResults },
+    { title: t('Dagen'), items: results.days },
+    { title: t('Gesprekken'), items: results.conversations },
+    { title: t('Tijdlijn'), items: results.timeline },
+  ].filter((group) => group.items.length)
+  const allResults = groups.flatMap<SearchResult>((group) => group.items)
+  // Late content matches can move a row. Keep Enter bound to the selected item.
+  const activeIndex = selection
+    ? Math.max(
+        0,
+        allResults.findIndex((item) => resultKey(item) === selection.key)
+      )
+    : 0
+  const activeResult = allResults[activeIndex]
+
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    if (!selection) list.scrollTop = 0
+    else if (selection.keyboard) list.querySelectorAll('li > button')[activeIndex]?.scrollIntoView({ block: 'nearest' })
+  }, [selection, activeIndex])
+
   const hasQuery = Boolean(query.trim())
   const hasResults = allResults.length > 0
   const offlineMode = local.settings?.offlineMode === true
@@ -280,21 +300,8 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
   }, [loadAllWikiPages])
 
   useEffect(() => {
-    if (!open) return
     void loadWikiSearchPages()
-  }, [loadWikiSearchPages, open])
-
-  useEffect(() => {
-    if (!open) return
-    const frame = window.requestAnimationFrame(() => inputRef.current?.focus())
-    return () => window.cancelAnimationFrame(frame)
-  }, [open])
-
-  useEffect(() => {
-    if (open) return
-    const timeout = window.setTimeout(() => setQuery(''), 120)
-    return () => window.clearTimeout(timeout)
-  }, [open])
+  }, [loadWikiSearchPages])
 
   function openResult(result: SearchResult) {
     router.push(
@@ -325,6 +332,7 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return
     if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === 'a') {
       event.preventDefault()
       event.currentTarget.select()
@@ -335,31 +343,23 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
       void askAgent()
       return
     }
-    if (!hasResults) return
-    if (event.key === 'ArrowDown') {
+    if (!hasResults || query !== searchQuery) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      setActiveIndex((current) => (current + 1) % allResults.length)
-    } else if (event.key === 'ArrowUp') {
+      const delta = event.key === 'ArrowDown' ? 1 : -1
+      const next = allResults[(activeIndex + delta + allResults.length) % allResults.length]
+      setSelection({ key: resultKey(next), keyboard: true })
+    } else if (event.key === 'Enter' && activeResult) {
       event.preventDefault()
-      setActiveIndex((current) => (current - 1 + allResults.length) % allResults.length)
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      const activeResult = allResults[activeIndex] ?? allResults[0]
-      if (activeResult) openResult(activeResult)
+      openResult(activeResult)
     }
   }
 
   return (
-    <Dialog open={open} onClose={onClose} className="app-no-drag relative z-50">
-      <DialogBackdrop
-        transition
-        className="fixed inset-0 bg-modal-backdrop backdrop-blur-[1px] transition-opacity data-[closed]:opacity-0 motion-reduce:transition-none ease-[cubic-bezier(0.215,0.61,0.355,1)] data-[leave]:ease-out duration-(--modal-enter-duration) data-[leave]:duration-(--modal-exit-duration)"
-      />
+    <Dialog open onClose={onClose} className="app-no-drag relative z-50">
+      <DialogBackdrop className="fixed inset-0 bg-modal-backdrop" />
       <div className="fixed inset-0 flex items-start justify-center p-4 pt-[12vh]">
-        <DialogPanel
-          transition
-          className="flex max-h-[72vh] min-w-0 w-full max-w-xl origin-center flex-col overflow-hidden rounded-xl bg-white shadow-raised transition-[opacity,scale] data-[closed]:scale-[0.98] data-[closed]:opacity-0 motion-reduce:transition-none ease-[cubic-bezier(0.215,0.61,0.355,1)] data-[leave]:ease-out duration-(--modal-enter-duration) data-[leave]:duration-(--modal-exit-duration)"
-        >
+        <DialogPanel className="flex max-h-[72vh] min-w-0 w-full max-w-xl flex-col overflow-hidden rounded-xl bg-white shadow-raised">
           <DialogTitle className="sr-only">{t('Zoeken in Remember')}</DialogTitle>
           <DialogDescription className="sr-only">
             {t('Zoek in dagen, tijdlijn en gesprekken die lokaal in Remember staan.')}
@@ -374,11 +374,13 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
               ref={inputRef}
               type="text"
               inputMode="search"
+              data-autofocus
+              aria-controls={listId}
               maxLength={4096}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value)
-                setActiveIndex(0)
+                setSelection(null)
               }}
               onKeyDown={handleKeyDown}
               placeholder={t('Zoek in dagen, tijdlijn en gesprekken…')}
@@ -390,6 +392,7 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
             {query ? (
               <IconButton
                 onClick={() => {
+                  setSelection(null)
                   setQuery('')
                   inputRef.current?.focus()
                 }}
@@ -422,12 +425,17 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
             </div>
           ) : null}
 
+          <span className="sr-only" role="status">
+            {selection?.keyboard && activeResult
+              ? `${activeResult.title}, ${activeIndex + 1} / ${allResults.length}`
+              : ''}
+          </span>
           <div
+            ref={listRef}
             id={listId}
             role={hasQuery ? 'region' : undefined}
             aria-label={hasQuery ? t('Zoekresultaten') : undefined}
-            aria-live="polite"
-            className="custom-scrollbar min-w-0 overflow-x-hidden overflow-y-auto p-2"
+            className="custom-scrollbar min-w-0 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain scroll-py-2 p-2 [scrollbar-gutter:stable]"
           >
             {!hasQuery ? (
               <p className="px-3 py-8 text-center text-slate-500 text-sm">{t('Zoek in je Remember-geheugen.')}</p>
@@ -438,94 +446,29 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
               </p>
             ) : null}
             {hasQuery && !hasResults && !searchSourcesLoading && !searchSourcesFailed ? (
-              <p className="px-3 py-8 text-center text-slate-500 text-sm">{t('Geen resultaten gevonden.')}</p>
+              <p role="status" className="px-3 py-8 text-center text-slate-500 text-sm">
+                {t('Geen resultaten gevonden.')}
+              </p>
             ) : null}
-            {wikiResults.length ? (
-              <SearchSection title={t('Wiki')}>
-                {wikiResults.map((result, resultIndex) => {
-                  const index = resultIndex
-                  const id = `${listId}-${resultKey(result)}`
+            {groups.map(({ title, items }) => (
+              <SearchSection key={title} title={title}>
+                {items.map((result) => {
+                  const key = resultKey(result)
                   return (
                     <SearchResultRow
-                      key={resultKey(result)}
-                      id={id}
+                      key={key}
                       result={result}
                       query={searchQuery}
-                      active={activeIndex === index}
-                      onActivate={() => setActiveIndex(index)}
+                      active={result === activeResult}
+                      onActivate={() => {
+                        if (result !== activeResult || selection?.keyboard) setSelection({ key, keyboard: false })
+                      }}
                       onOpen={() => openResult(result)}
                     />
                   )
                 })}
               </SearchSection>
-            ) : null}
-            {results.days.length ? (
-              <div className={wikiResults.length ? 'mt-4' : ''}>
-                <SearchSection title={t('Dagen')}>
-                  {results.days.map((result, resultIndex) => {
-                    const index = wikiResults.length + resultIndex
-                    const id = `${listId}-${resultKey(result)}`
-                    return (
-                      <SearchResultRow
-                        key={resultKey(result)}
-                        id={id}
-                        result={result}
-                        query={searchQuery}
-                        active={activeIndex === index}
-                        onActivate={() => setActiveIndex(index)}
-                        onOpen={() => openResult(result)}
-                      />
-                    )
-                  })}
-                </SearchSection>
-              </div>
-            ) : null}
-            {results.conversations.length ? (
-              <div className={`min-w-0 ${wikiResults.length || results.days.length ? 'mt-4' : ''}`}>
-                <SearchSection title={t('Gesprekken')}>
-                  {results.conversations.map((result, resultIndex) => {
-                    const index = wikiResults.length + results.days.length + resultIndex
-                    const id = `${listId}-${resultKey(result)}`
-                    return (
-                      <SearchResultRow
-                        key={resultKey(result)}
-                        id={id}
-                        result={result}
-                        query={searchQuery}
-                        active={activeIndex === index}
-                        onActivate={() => setActiveIndex(index)}
-                        onOpen={() => openResult(result)}
-                      />
-                    )
-                  })}
-                </SearchSection>
-              </div>
-            ) : null}
-            {results.timeline.length ? (
-              <div
-                className={`min-w-0 ${
-                  wikiResults.length || results.days.length || results.conversations.length ? 'mt-4' : ''
-                }`}
-              >
-                <SearchSection title={t('Tijdlijn')}>
-                  {results.timeline.map((result, resultIndex) => {
-                    const index = wikiResults.length + results.days.length + results.conversations.length + resultIndex
-                    const id = `${listId}-${resultKey(result)}`
-                    return (
-                      <SearchResultRow
-                        key={resultKey(result)}
-                        id={id}
-                        result={result}
-                        query={searchQuery}
-                        active={activeIndex === index}
-                        onActivate={() => setActiveIndex(index)}
-                        onOpen={() => openResult(result)}
-                      />
-                    )
-                  })}
-                </SearchSection>
-              </div>
-            ) : null}
+            ))}
           </div>
           {hasQuery ? (
             <div className="flex items-center justify-between gap-3 border-slate-200 border-t px-3 py-2.5">
@@ -541,7 +484,7 @@ export function RememberSearchDialog({ open, onClose }: { open: boolean; onClose
                 type="button"
                 onClick={() => void askAgent()}
                 disabled={offlineMode}
-                className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 font-medium text-on-accent text-sm outline-none transition-[background-color,transform] duration-150 hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-slate-300 motion-reduce:transition-none"
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 font-medium text-on-accent text-sm outline-none transition-[background-color,scale] duration-150 hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 motion-safe:active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-slate-300 motion-reduce:transition-none"
               >
                 <IconSparkle className="size-3.5" aria-hidden="true" />
                 {t('Vraag AI')}

@@ -495,7 +495,7 @@ function InboxEvidenceLink({ item, href }: { item: InboxTaskItem; href: string }
       href={href}
       aria-label={label}
       title={label}
-      className="relative flex size-6 shrink-0 select-none items-center justify-center rounded-lg text-slate-400 outline-none transition-[background-color,color,transform] duration-150 ease-out before:absolute before:-inset-1 before:content-[''] hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.98] motion-reduce:transition-none"
+      className="relative flex size-6 shrink-0 select-none items-center justify-center rounded-lg text-slate-400 outline-none transition-[background-color,color,scale] duration-150 ease-out before:absolute before:-inset-1 before:content-[''] hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-safe:active:scale-[0.98] motion-reduce:transition-none"
     >
       <IconAgents className="size-4" aria-hidden="true" />
     </Link>
@@ -1333,7 +1333,10 @@ function InboxActivity({ item, autoOpen }: { item: InboxTaskItem; autoOpen: bool
               <DisclosureButton className="group -mx-1.5 flex h-7 items-center gap-1.5 rounded-md px-1.5 font-medium text-slate-600 text-xs outline-none transition-colors duration-150 hover:bg-slate-50 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-slate-400 motion-reduce:transition-none">
                 {t('Activiteit')}
                 <IconChevronRight
-                  className={twMerge('size-3 text-slate-500 transition-transform duration-150', open && 'rotate-90')}
+                  className={twMerge(
+                    'size-3 text-slate-500 transition-transform duration-150 ease-out motion-reduce:transition-none',
+                    open && 'rotate-90'
+                  )}
                   aria-hidden="true"
                 />
               </DisclosureButton>
@@ -1485,7 +1488,10 @@ function AgentThread({
                               : t('{provider} kon niet antwoorden', { provider: providerName(turn.provider) })}
                       </span>
                       <IconChevronRight
-                        className={twMerge('size-3 transition-transform', open && 'rotate-90')}
+                        className={twMerge(
+                          'size-3 transition-transform duration-150 ease-out motion-reduce:transition-none',
+                          open && 'rotate-90'
+                        )}
                         aria-hidden="true"
                       />
                     </DisclosureButton>

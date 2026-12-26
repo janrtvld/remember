@@ -4,7 +4,7 @@ import { type ButtonHTMLAttributes, forwardRef } from 'react'
 import { twMerge } from 'tailwind-merge'
 
 const baseStyle =
-  'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium outline-none transition-[background-color,border-color,box-shadow,color,filter,transform] duration-150 ease-out focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:text-slate-500! disabled:text-opacity-100 disabled:shadow-none disabled:brightness-100 disabled:transform-none motion-reduce:transition-none'
+  'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap font-medium outline-none transition-[background-color,border-color,box-shadow,color,filter,scale] duration-150 ease-out focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-safe:enabled:active:scale-[0.98] focus-visible:transition-none disabled:cursor-not-allowed disabled:text-slate-500! disabled:text-opacity-100 disabled:shadow-none disabled:brightness-100 disabled:scale-100 motion-reduce:transition-none'
 
 const solidDangerStyle =
   'bg-danger-700 text-on-danger shadow-raised hover:brightness-90 disabled:bg-slate-100 disabled:[background-image:none]'

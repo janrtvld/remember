@@ -606,7 +606,7 @@ function PreviewSidebarGroup({
         >
           <span className="min-w-0 truncate text-[11px] font-medium text-slate-500">{label}</span>
           <IconChevronDownSmall
-            className={`size-3.5 shrink-0 text-slate-500 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
+            className={`size-3.5 shrink-0 text-slate-500 transition-transform duration-150 ease-out motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}
           />
         </button>
         {onAction && actionLabel ? (
@@ -646,7 +646,7 @@ function PreviewSpaceNav({
       aria-current={active ? 'page' : undefined}
       aria-label={`${label} · ${description}`}
       title={`${label} · ${description}`}
-      className={`flex h-8 w-full shrink-0 select-none items-center gap-1.5 rounded-lg pr-3 pl-[9px] text-left outline-none transition-[background-color,color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 active:scale-[0.98] ${active ? 'bg-slate-200/60 text-slate-900' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+      className={`flex h-8 w-full shrink-0 select-none items-center gap-1.5 rounded-lg pr-3 pl-[9px] text-left outline-none transition-colors duration-150 ease-out motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 ${active ? 'bg-slate-200/60 text-slate-900' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
     >
       <span className="flex size-4 shrink-0 items-center justify-center">
         <PreviewWikiSpaceGlyph space={space} className="size-4" />
@@ -698,7 +698,7 @@ function PreviewNav({
       aria-current={active ? 'page' : undefined}
       aria-label={translatedLabel}
       title={translatedLabel}
-      className={`${compact ? 'h-9 shrink-0 px-2' : iconOnly ? 'size-8 justify-center' : 'h-8 w-full px-[9px]'} flex items-center gap-1.5 rounded-lg font-medium text-ui outline-none transition-[background-color,color,transform] duration-150 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 active:scale-[0.97] motion-reduce:transition-none ${active ? 'bg-slate-200/60 text-slate-900' : 'text-slate-500'}`}
+      className={`${compact ? 'h-9 shrink-0 px-2' : iconOnly ? 'size-8 justify-center' : 'h-8 w-full px-[9px]'} flex items-center gap-1.5 rounded-lg font-medium text-ui outline-none transition-colors duration-150 ease-out hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 motion-reduce:transition-none ${active ? 'bg-slate-200/60 text-slate-900' : 'text-slate-500'}`}
     >
       <Icon className="size-4 shrink-0" />
       {iconOnly ? null : <span className="truncate">{translatedLabel}</span>}
@@ -726,7 +726,7 @@ function CompactButton({
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className={`${size === 'compact' ? 'size-6 rounded-md' : 'size-8 rounded-lg'} flex shrink-0 items-center justify-center text-slate-500 outline-none transition-[background-color,color,transform] duration-150 hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-slate-400 active:scale-[0.94] disabled:pointer-events-none disabled:text-slate-300 motion-reduce:transition-none`}
+      className={`${size === 'compact' ? 'size-6 rounded-md' : 'size-8 rounded-lg'} flex shrink-0 items-center justify-center text-slate-500 outline-none transition-[background-color,color,scale] duration-150 ease-out hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-slate-400 motion-safe:active:scale-[0.94] disabled:pointer-events-none disabled:text-slate-300 motion-reduce:transition-none`}
     >
       {children}
     </button>
@@ -819,7 +819,7 @@ function PreviewDayCalendarPicker({ dayOffset, onDay }: { dayOffset: number; onD
                     onDay(samePreviewDate(date, today) ? 0 : 1)
                     setOpen(false)
                   }}
-                  className={`relative flex size-[30px] items-center justify-center justify-self-center rounded-full font-medium text-xs tabular-nums outline-none before:absolute before:-inset-2 focus-visible:ring-2 focus-visible:ring-slate-400 ${
+                  className={`relative flex size-[30px] items-center justify-center justify-self-center rounded-full font-medium text-xs tabular-nums outline-none before:absolute before:-inset-px focus-visible:ring-2 focus-visible:ring-slate-400 ${
                     selected ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
                   }`}
                 >
@@ -994,8 +994,8 @@ function Overview() {
   const projects = [
     ['Onboarding refresh', '2u 18m', '57.5%', 'bg-[oklch(var(--categorical-purple))]'],
     ['Releasevoorbereiding', '1u 30m', '37.5%', 'bg-[oklch(var(--categorical-teal))]'],
-    ['Support en planning', '6m', '4%', 'bg-[oklch(var(--categorical-green))]'],
-    ['Klantonderzoek', '6m', '4%', 'bg-[oklch(var(--categorical-yellow))]'],
+    ['Support en planning', '6m', '2.5%', 'bg-[oklch(var(--categorical-green))]'],
+    ['Klantonderzoek', '6m', '2.5%', 'bg-[oklch(var(--categorical-yellow))]'],
   ]
   return (
     <div className="grid gap-6 pb-4">
@@ -1009,7 +1009,11 @@ function Overview() {
         </p>
       </section>
       <section className="border-t border-black/[0.08] pt-6">
-        <h3 className="text-lg font-semibold text-slate-950">{t('Aandacht', 'Attention')}</h3>
+        <h3 className="text-lg font-semibold text-slate-950">{t('Projecttijd', 'Project time')}</h3>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-slate-600 text-ui tabular-nums">
+          <span>{t('4u 12m actieve tijd gemeten', '4h 12m tracked active time')}</span>
+          <span>{t('4u geschatte projecttijd', '4h estimated across projects')}</span>
+        </div>
         <div className="mt-6 grid gap-5">
           {projects.map(([name, duration, width, color]) => (
             <div key={name}>
@@ -1019,7 +1023,14 @@ function Overview() {
                   {locale === 'nl' ? duration : duration.replace('u ', 'h ')}
                 </span>
               </div>
-              <div className="h-1.5 rounded-full bg-slate-100">
+              <div
+                className="h-1.5 rounded-full bg-slate-100"
+                role="img"
+                aria-label={t(
+                  `${name}: ${width.replace('.', ',')} van de herkende projecttijd`,
+                  `${t(name)}: ${width} of recognized project time`
+                )}
+              >
                 <div className={`h-full rounded-full ${color}`} style={{ width }} />
               </div>
             </div>
@@ -1368,7 +1379,7 @@ function ConversationDetail({ conversation }: { conversation: (typeof conversati
         >
           Transcript
           <IconChevronDownSmall
-            className={`size-4 transition-transform duration-150 ${transcriptOpen ? 'rotate-180' : ''}`}
+            className={`size-4 transition-transform duration-150 ease-out motion-reduce:transition-none ${transcriptOpen ? 'rotate-180' : ''}`}
           />
         </button>
         {transcriptOpen ? (
@@ -1657,7 +1668,7 @@ function WikiBreadcrumb({
                 <button
                   type="button"
                   onClick={onHome}
-                  className="flex h-7 max-w-52 items-center gap-1.5 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,transform] duration-150 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400 active:scale-[0.97]"
+                  className="flex h-7 max-w-52 items-center gap-1.5 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,scale] duration-150 ease-out motion-reduce:transition-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400 motion-safe:active:scale-[0.97]"
                 >
                   <PreviewWikiSpaceGlyph space={space} className="size-3.5" />
                   <span className="truncate">{spaceLabel}</span>
@@ -1682,7 +1693,7 @@ function WikiBreadcrumb({
                     <button
                       type="button"
                       onClick={() => onCategory(category.slug)}
-                      className="flex h-7 max-w-40 items-center truncate rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,color,transform] duration-150 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-400 active:scale-[0.97]"
+                      className="flex h-7 max-w-40 items-center truncate rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,color,scale] duration-150 ease-out motion-reduce:transition-none hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-400 motion-safe:active:scale-[0.97]"
                     >
                       {t(category.label)}
                     </button>
@@ -1775,7 +1786,7 @@ function WikiHome({
           <button
             type="button"
             onClick={onSuggestions}
-            className="relative flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 font-medium text-slate-600 text-sm outline-none transition-[background-color,color,transform] duration-150 ease-out before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.97] motion-reduce:transition-none"
+            className="relative flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 font-medium text-slate-600 text-sm outline-none transition-[background-color,color,scale] duration-150 ease-out before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-safe:active:scale-[0.97] motion-reduce:transition-none"
           >
             <span className="relative">{t('Suggesties', 'Suggestions')}</span>
             <IconArrowRight className="size-3.5" aria-hidden="true" />
@@ -2539,10 +2550,10 @@ function PreviewSwitch({
       className="flex h-10 w-12 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-50"
     >
       <span
-        className={`relative h-6 w-10 rounded-full transition-colors duration-150 ${value ? 'bg-blue-700' : 'bg-slate-200'}`}
+        className={`relative h-6 w-10 rounded-full transition-colors duration-150 ease-out motion-reduce:transition-none ${value ? 'bg-blue-700' : 'bg-slate-200'}`}
       >
         <span
-          className={`absolute left-1 top-1 size-4 rounded-full bg-white shadow-softer transition-transform duration-150 ${value ? 'translate-x-4' : ''}`}
+          className={`absolute left-1 top-1 size-4 rounded-full bg-white shadow-softer transition-transform duration-150 ease-out motion-reduce:transition-none ${value ? 'translate-x-4' : ''}`}
         />
       </span>
     </button>

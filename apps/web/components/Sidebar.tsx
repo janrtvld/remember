@@ -5,7 +5,7 @@ import { readLocalStorageJson, writeLocalStorageJson } from '@internal/lib/local
 import { useI18n } from '@internal/locales'
 import { IconButton } from '@internal/ui/IconButton'
 import { AgentIcon, MessagesSquareIcon, TerminalIcon } from '@internal/ui/LucideAnimated'
-import { Spinner } from '@internal/ui/Spinner'
+import { PendingLabel } from '@internal/ui/Spinner'
 import type { UpdateState } from '@remember/shared'
 import {
   CalendarDays as IconCalendarDays,
@@ -25,6 +25,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -57,15 +58,7 @@ const settingsTabs = [
 
 type SidebarTab = (typeof primaryTabs)[number] | (typeof settingsTabs)[number]
 
-export function Sidebar({
-  open,
-  onOpen,
-  onHistoryCleared,
-}: {
-  open: boolean
-  onOpen: () => void
-  onHistoryCleared: () => void
-}) {
+export function Sidebar({ open, onHistoryCleared }: { open: boolean; onHistoryCleared: () => void }) {
   const { t } = useI18n()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -89,29 +82,48 @@ export function Sidebar({
       unsubscribe?.()
     }
   }, [local.bridge])
-  const [searchState, setSearchState] = useState<'unopened' | 'open' | 'closed'>('unopened')
-  const searchOpen = searchState === 'open'
-  const searchButtonRef = useRef<HTMLButtonElement>(null)
-  const [displayedSpaces, setDisplayedSpaces] = useState(local.wikiOverview?.spaces ?? [])
-  const [draggedSpaceId, setDraggedSpaceId] = useState<string | null>(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const spaces = local.wikiOverview?.spaces ?? []
   const [spaceOrderAnnouncement, setSpaceOrderAnnouncement] = useState('')
-  const displayedSpacesRef = useRef(displayedSpaces)
-  const originalSpacesRef = useRef(displayedSpaces)
-  const didDragSpaceRef = useRef(false)
-  const spacePointerRef = useRef<{ id: number; startY: number; spaceId: string } | null>(null)
-  const spaceRowRefs = useRef(new Map<string, HTMLAnchorElement>())
+  const suppressSpaceClick = useRef(false)
+  const spaceDrag = useRef<{
+    pointerId: number
+    startY: number
+    from: number
+    to: number
+    step: number
+    rows: HTMLAnchorElement[]
+  } | null>(null)
   const hasActionableUpdate = local.update.status === 'downloaded'
   const agentNeedsReconnect = [local.settings?.defaultAgentProvider, local.settings?.dayAnalysisProvider].some(
     (provider) => provider && local.state?.agents[provider] === 'signed-out'
   )
   const activeWikiSpaceId = pathname.startsWith('/wiki/') ? wikiSpaceId(searchParams.get('space')) : null
 
+  const cancelSpaceDrag = useCallback(() => {
+    const drag = spaceDrag.current
+    if (!drag) return
+    spaceDrag.current = null
+    for (const row of drag.rows) {
+      row.style.removeProperty('translate')
+      delete row.dataset.dragging
+    }
+    const source = drag.rows[drag.from]
+    if (source.hasPointerCapture(drag.pointerId)) source.releasePointerCapture(drag.pointerId)
+  }, [])
+
   useEffect(() => {
-    if (draggedSpaceId) return
-    const spaces = local.wikiOverview?.spaces ?? []
-    displayedSpacesRef.current = spaces
-    setDisplayedSpaces(spaces)
-  }, [draggedSpaceId, local.wikiOverview?.spaces])
+    const handleEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') cancelSpaceDrag()
+    }
+    window.addEventListener('keydown', handleEscape)
+    window.addEventListener('blur', cancelSpaceDrag)
+    return () => {
+      cancelSpaceDrag()
+      window.removeEventListener('keydown', handleEscape)
+      window.removeEventListener('blur', cancelSpaceDrag)
+    }
+  }, [cancelSpaceDrag])
 
   useEffect(() => {
     const handleShortcut = (event: globalThis.KeyboardEvent) => {
@@ -119,115 +131,83 @@ export function Sidebar({
       if (!(event.metaKey || event.ctrlKey) || event.key.toLocaleLowerCase() !== 'k') return
       event.preventDefault()
       if (searchOpen) return
-      onOpen()
-      setSearchState('open')
+      setSearchOpen(true)
     }
 
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
-  }, [onOpen, searchOpen])
+  }, [searchOpen])
 
-  function closeSearch() {
-    setSearchState('closed')
-    window.requestAnimationFrame(() => searchButtonRef.current?.focus())
-  }
-
-  function openSearch() {
-    onOpen()
-    setSearchState('open')
-  }
-
-  function moveDisplayedSpace(spaceId: string, targetSpaceId: string) {
-    setDisplayedSpaces((current) => {
-      const sourceIndex = current.findIndex((space) => space.id === spaceId)
-      const targetIndex = current.findIndex((space) => space.id === targetSpaceId)
-      if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return current
-      const next = [...current]
-      const [moved] = next.splice(sourceIndex, 1)
-      next.splice(targetIndex, 0, moved)
-      displayedSpacesRef.current = next
-      didDragSpaceRef.current = true
-      return next
-    })
-  }
-
-  function saveSpaceOrder(spaces: typeof displayedSpaces, movedSpaceId: string) {
-    const movedSpace = spaces.find((space) => space.id === movedSpaceId)
-    const position = spaces.findIndex((space) => space.id === movedSpaceId) + 1
+  function moveSpace(from: number, to: number) {
+    if (from === to) return
+    const next = [...spaces]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
     void local
-      .reorderWikiSpaces({ spaceIds: spaces.map((space) => space.id) })
+      .reorderWikiSpaces({ spaceIds: next.map((space) => space.id) })
       .then(() => {
-        if (movedSpace) {
-          setSpaceOrderAnnouncement(
-            t('{name} verplaatst naar positie {position} van {count}.', {
-              name: movedSpace.name,
-              position,
-              count: spaces.length,
-            })
-          )
-        }
+        setSpaceOrderAnnouncement(
+          t('{name} verplaatst naar positie {position} van {count}.', {
+            name: moved.name,
+            position: to + 1,
+            count: next.length,
+          })
+        )
       })
-      .catch(() => {
-        displayedSpacesRef.current = originalSpacesRef.current
-        setDisplayedSpaces(originalSpacesRef.current)
-        setSpaceOrderAnnouncement(t('De volgorde kon niet worden opgeslagen.'))
-      })
+      .catch(() => setSpaceOrderAnnouncement(t('De volgorde kon niet worden opgeslagen.')))
   }
 
-  function handleSpacePointerDown(event: PointerEvent<HTMLAnchorElement>, spaceId: string) {
-    if (event.button !== 0 || displayedSpacesRef.current.length < 2) return
-    originalSpacesRef.current = displayedSpacesRef.current
-    didDragSpaceRef.current = false
-    spacePointerRef.current = { id: event.pointerId, startY: event.clientY, spaceId }
-    event.currentTarget.setPointerCapture(event.pointerId)
+  function handleSpacePointerDown(event: PointerEvent<HTMLAnchorElement>) {
+    if (!event.isPrimary || event.button !== 0) return
+    suppressSpaceClick.current = false
+    if (spaces.length < 2) return
+    const source = event.currentTarget
+    const rows = Array.from(source.parentElement?.querySelectorAll<HTMLAnchorElement>('[data-space-row]') ?? [])
+    const from = rows.indexOf(source)
+    if (from < 0 || rows.length !== spaces.length) return
+    // Measure the uniform row spacing once. Don't move the captured DOM node until release.
+    const step = rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top
+    if (step <= 0) return
+    spaceDrag.current = { pointerId: event.pointerId, startY: event.clientY, from, to: from, step, rows }
+    source.setPointerCapture(event.pointerId)
   }
 
   function handleSpacePointerMove(event: PointerEvent<HTMLAnchorElement>) {
-    const pointer = spacePointerRef.current
-    if (!pointer || pointer.id !== event.pointerId) return
-    if (!didDragSpaceRef.current && Math.abs(event.clientY - pointer.startY) < 4) return
+    const drag = spaceDrag.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const { from, step, rows } = drag
+    const delta = event.clientY - drag.startY
+    if (!suppressSpaceClick.current && Math.abs(delta) < 4) return
     event.preventDefault()
-    if (!didDragSpaceRef.current) {
-      didDragSpaceRef.current = true
-      setDraggedSpaceId(pointer.spaceId)
+    if (!suppressSpaceClick.current) {
+      suppressSpaceClick.current = true
+      rows[from].dataset.dragging = 'true'
     }
-    const targetSpace = displayedSpacesRef.current.reduce<{ id: string; distance: number } | null>((closest, space) => {
-      const row = spaceRowRefs.current.get(space.id)
-      if (!row) return closest
-      const bounds = row.getBoundingClientRect()
-      const distance = Math.abs(event.clientY - (bounds.top + bounds.height / 2))
-      return !closest || distance < closest.distance ? { id: space.id, distance } : closest
-    }, null)
-    if (targetSpace) moveDisplayedSpace(pointer.spaceId, targetSpace.id)
+    const offset = Math.max(-from * step, Math.min(delta, (rows.length - 1 - from) * step))
+    const source = rows[from]
+    source.style.translate = `0 ${offset}px`
+    const to = from + Math.round(offset / step)
+    if (to === drag.to) return
+    drag.to = to
+    rows.forEach((row, index) => {
+      if (index === from) return
+      const displaced = index >= Math.min(from, to) && index <= Math.max(from, to)
+      row.style.translate = displaced ? `0 ${to > from ? -step : step}px` : ''
+    })
   }
 
   function handleSpacePointerUp(event: PointerEvent<HTMLAnchorElement>) {
-    const pointer = spacePointerRef.current
-    if (!pointer || pointer.id !== event.pointerId) return
-    spacePointerRef.current = null
-    if (event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    if (didDragSpaceRef.current) saveSpaceOrder(displayedSpacesRef.current, pointer.spaceId)
-    setDraggedSpaceId(null)
-    window.setTimeout(() => {
-      didDragSpaceRef.current = false
-    }, 0)
-  }
-
-  function handleSpacePointerCancel(event: PointerEvent<HTMLAnchorElement>) {
-    const pointer = spacePointerRef.current
-    if (!pointer || pointer.id !== event.pointerId) return
-    spacePointerRef.current = null
-    displayedSpacesRef.current = originalSpacesRef.current
-    setDisplayedSpaces(originalSpacesRef.current)
-    setDraggedSpaceId(null)
-    didDragSpaceRef.current = false
+    const drag = spaceDrag.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    cancelSpaceDrag()
+    if (drag.rows.every((row, i) => row.dataset.spaceRow === spaces[i]?.id) && spaces.length === drag.rows.length)
+      moveSpace(drag.from, drag.to)
   }
 
   function handleSpaceKeyDown(event: KeyboardEvent<HTMLAnchorElement>, spaceId: string) {
     if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
     event.preventDefault()
-    const spaces = displayedSpacesRef.current
+    cancelSpaceDrag()
     const currentIndex = spaces.findIndex((space) => space.id === spaceId)
     const targetIndex = currentIndex + (event.key === 'ArrowUp' ? -1 : 1)
     if (currentIndex < 0) return
@@ -238,13 +218,7 @@ export function Sidebar({
       )
       return
     }
-    originalSpacesRef.current = spaces
-    const next = [...spaces]
-    const [moved] = next.splice(currentIndex, 1)
-    next.splice(targetIndex, 0, moved)
-    displayedSpacesRef.current = next
-    setDisplayedSpaces(next)
-    saveSpaceOrder(next, spaceId)
+    moveSpace(currentIndex, targetIndex)
   }
 
   return (
@@ -260,8 +234,7 @@ export function Sidebar({
           <Logo wordmark />
         </div>
         <IconButton
-          ref={searchButtonRef}
-          onClick={openSearch}
+          onClick={() => setSearchOpen(true)}
           className="app-no-drag text-slate-500"
           aria-label={t('Zoeken')}
           aria-keyshortcuts="Meta+K Control+K"
@@ -310,33 +283,31 @@ export function Sidebar({
           <span className="sr-only" aria-live="polite">
             {spaceOrderAnnouncement}
           </span>
-          {displayedSpaces.map((space) => (
+          {spaces.map((space) => (
             <Link
               key={space.id}
-              ref={(element) => {
-                if (element) spaceRowRefs.current.set(space.id, element)
-                else spaceRowRefs.current.delete(space.id)
-              }}
+              data-space-row={space.id}
               href={wikiHomeHref(space.id)}
               draggable={false}
               aria-describedby="space-reorder-instructions"
               aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
               aria-current={space.id === activeWikiSpaceId ? 'page' : undefined}
               title={space.name}
-              onPointerDown={(event) => handleSpacePointerDown(event, space.id)}
+              onPointerDown={handleSpacePointerDown}
               onPointerMove={handleSpacePointerMove}
               onPointerUp={handleSpacePointerUp}
-              onPointerCancel={handleSpacePointerCancel}
+              onPointerCancel={cancelSpaceDrag}
+              onLostPointerCapture={cancelSpaceDrag}
               onKeyDown={(event) => handleSpaceKeyDown(event, space.id)}
               onClick={(event) => {
-                if (didDragSpaceRef.current) event.preventDefault()
+                if (event.detail > 0 && suppressSpaceClick.current) event.preventDefault()
               }}
               className={twMerge(
-                'group app-no-drag active:scale-[0.98] flex h-8 w-full shrink-0 touch-none pointer-coarse:min-h-11 select-none items-center gap-1.5 rounded-lg pr-3 pl-[9px] text-left outline-none transition-[background-color,color,opacity,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 motion-reduce:transition-none',
+                'group app-no-drag flex h-8 w-full shrink-0 touch-none pointer-coarse:min-h-11 select-none items-center gap-1.5 rounded-lg pr-3 pl-[9px] text-left outline-none transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 motion-reduce:transition-none',
                 space.id === activeWikiSpaceId
                   ? 'bg-slate-200/60 text-slate-900'
                   : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800',
-                draggedSpaceId === space.id && 'cursor-grabbing opacity-50'
+                'data-dragging:relative data-dragging:z-10 data-dragging:cursor-grabbing data-dragging:bg-white data-dragging:shadow-raised data-dragging:transition-none'
               )}
             >
               <span className="flex size-[16px] shrink-0 items-center justify-center">
@@ -362,7 +333,7 @@ export function Sidebar({
           <SidebarUpdateButton update={local.update} />
         </div>
       ) : null}
-      {searchState !== 'unopened' ? <RememberSearchDialog open={searchOpen} onClose={closeSearch} /> : null}
+      {searchOpen ? <RememberSearchDialog onClose={() => setSearchOpen(false)} /> : null}
     </aside>
   )
 }
@@ -417,7 +388,7 @@ function SidebarGroup({
             href={action.href}
             aria-label={action.label}
             title={action.label}
-            className="relative flex size-7 shrink-0 items-center justify-center rounded-md text-slate-500 outline-none transition-[color,transform] duration-150 hover:bg-slate-200/60 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 active:scale-[0.96] motion-reduce:transition-none"
+            className="relative flex size-7 shrink-0 items-center justify-center rounded-md text-slate-500 outline-none transition-[color,scale] duration-150 hover:bg-slate-200/60 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 motion-safe:active:scale-[0.96] motion-reduce:transition-none"
           >
             <IconPlusSmall className="size-4" aria-hidden="true" />
           </Link>
@@ -455,7 +426,7 @@ function NavItem({
       aria-label={warning || notice ? `${label}: ${warning ?? notice}` : label}
       title={warning ?? notice ?? label}
       className={twMerge(
-        'group active:scale-[0.98] flex h-8 shrink-0 select-none items-center gap-1.5 rounded-lg outline-none transition-[background-color,color,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 motion-reduce:transition-none',
+        'group flex h-8 shrink-0 select-none items-center gap-1.5 rounded-lg outline-none transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-500 motion-reduce:transition-none',
         active ? 'bg-slate-200/60 text-slate-900' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800',
         'w-full pr-1.5 pl-[9px]'
       )}
@@ -488,21 +459,9 @@ function SidebarUpdateButton({ update }: { update: UpdateState }) {
       aria-busy={local.updateRestartPending}
       aria-label={restartLabel}
       title={restartLabel}
-      className="inline-flex items-center rounded-full bg-blue-700 px-2 py-0.5 text-xs font-medium text-on-brand outline-none transition-opacity duration-150 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 active:scale-[0.98] disabled:cursor-wait disabled:opacity-90 disabled:transform-none motion-reduce:transition-none"
+      className="inline-flex items-center rounded-full bg-blue-700 px-2 py-0.5 text-xs font-medium text-on-brand outline-none transition-[opacity,scale] duration-150 ease-out hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 motion-safe:enabled:active:scale-[0.98] disabled:cursor-wait disabled:opacity-90 motion-reduce:transition-none"
     >
-      <span
-        className={twMerge(
-          'inline-grid grid-cols-[0px_auto] items-center transition-[grid-template-columns] duration-150 ease-in-out motion-reduce:transition-none',
-          local.updateRestartPending && 'grid-cols-[16px_auto]'
-        )}
-      >
-        <span className="min-w-0 overflow-hidden" aria-hidden="true">
-          <span className="flex w-4 items-center">
-            {local.updateRestartPending ? <Spinner size="xs" className="text-on-brand" /> : null}
-          </span>
-        </span>
-        <span>{t('Update')}</span>
-      </span>
+      <PendingLabel pending={local.updateRestartPending}>{t('Update')}</PendingLabel>
     </button>
   )
 }

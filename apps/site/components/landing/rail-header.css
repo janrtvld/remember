@@ -93,6 +93,10 @@
   inset: -6px 0;
 }
 
+.rail-header-github::before {
+  inset-inline: -5px;
+}
+
 .rail-header a:focus-visible {
   outline: 2px solid oklch(var(--neutral-500));
   outline-offset: 2px;

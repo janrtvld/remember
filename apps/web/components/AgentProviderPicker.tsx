@@ -32,7 +32,7 @@ export function AgentProviderPicker({
               onChange={() => onChange(provider)}
               className="peer sr-only"
             />
-            <span className="flex h-7 items-center whitespace-nowrap rounded-[5px] px-2.5 font-medium text-slate-600 text-sm outline-none transition-[background-color,color,box-shadow,transform] duration-150 ease-out peer-checked:bg-selected peer-checked:text-slate-900 peer-checked:shadow-raised peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 active:scale-[0.96] peer-disabled:cursor-wait peer-disabled:text-slate-400 motion-reduce:transition-none">
+            <span className="flex h-7 items-center whitespace-nowrap rounded-[5px] px-2.5 font-medium text-slate-600 text-sm outline-none transition-[background-color,color,box-shadow,scale] duration-150 ease-out peer-checked:bg-selected peer-checked:text-slate-900 peer-checked:shadow-raised peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 motion-safe:active:scale-[0.96] peer-disabled:cursor-wait peer-disabled:text-slate-400 motion-reduce:transition-none">
               {provider === 'codex' ? 'ChatGPT' : 'Claude'}
             </span>
           </label>

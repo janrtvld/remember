@@ -64,7 +64,7 @@ export function ConversationTabs({ active }: { active: ConversationTab }) {
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
               onKeyDown={(event) => handleKeyDown(event, tab.id)}
-              className={`relative min-h-8 shrink-0 px-0.5 font-medium text-ui outline-none transition-[color,transform] duration-150 ease-out after:pointer-events-none after:absolute after:inset-x-0.5 after:-bottom-px after:h-[2.5px] after:rounded-full after:transition-colors after:duration-150 after:content-[''] hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.96] motion-reduce:transition-none motion-reduce:after:transition-none ${
+              className={`relative min-h-8 shrink-0 px-0.5 font-medium text-ui outline-none after:pointer-events-none after:absolute after:inset-x-0.5 after:-bottom-px after:h-[2.5px] after:rounded-full after:content-[''] hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 ${
                 selected ? 'text-slate-900 after:bg-blue-700' : 'text-slate-500 after:bg-transparent'
               }`}
             >

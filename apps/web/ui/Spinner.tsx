@@ -36,3 +36,13 @@ export function Spinner({ className, label, size = 'md', ...props }: SpinnerProp
     </output>
   )
 }
+
+// Keep the label in the grid so progress never changes the button's hit area or name.
+export function PendingLabel({ pending, children }: { pending: boolean; children: string }) {
+  return (
+    <span className="inline-grid place-items-center">
+      <span className={pending ? 'col-start-1 row-start-1 opacity-0' : 'col-start-1 row-start-1'}>{children}</span>
+      {pending ? <Spinner size="xs" className="col-start-1 row-start-1 text-current" /> : null}
+    </span>
+  )
+}

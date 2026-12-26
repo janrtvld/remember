@@ -88,7 +88,7 @@ export function ActivitySchedule({
                     onChange={() => toggleWeekday(weekday.value)}
                     className="peer sr-only"
                   />
-                  <span className="flex h-8 select-none items-center justify-center rounded-md border border-slate-200 bg-white font-medium text-slate-500 text-sm outline-none transition-[background-color,border-color,color,transform] duration-150 ease-out peer-checked:border-slate-800 peer-checked:bg-slate-800 peer-checked:text-on-accent peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 active:scale-[0.96] motion-reduce:transition-none">
+                  <span className="flex h-8 select-none items-center justify-center rounded-md border border-slate-200 bg-white font-medium text-slate-500 text-sm outline-none transition-[background-color,border-color,color,scale] duration-150 ease-out peer-checked:border-slate-800 peer-checked:bg-slate-800 peer-checked:text-on-accent peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400 motion-safe:active:scale-[0.96] motion-reduce:transition-none">
                     <span aria-hidden="true">
                       {new Intl.DateTimeFormat(locale, { weekday: 'short' })
                         .format(new Date(2026, 7, 2 + weekday.value))

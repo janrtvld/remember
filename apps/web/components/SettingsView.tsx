@@ -7,13 +7,13 @@ import { useI18n } from '@internal/locales'
 import { Button } from '@internal/ui/Button'
 import { Container } from '@internal/ui/Container'
 import { DropdownSelect } from '@internal/ui/Dropdown'
-import { Spinner } from '@internal/ui/Spinner'
+import { PendingLabel } from '@internal/ui/Spinner'
 import { Switch } from '@internal/ui/Switch'
 import type { InterfaceLanguage, InterfaceTheme, UpdateState } from '@remember/shared'
 import { type ReactNode, useState } from 'react'
 
 const controlButtonClassName =
-  'outline-none transition-[background-color,border-color,color,transform] duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.96] disabled:bg-slate-50 disabled:text-slate-400 disabled:text-opacity-100 motion-reduce:transition-none'
+  'outline-none transition-[background-color,border-color,color,scale] duration-150 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-safe:active:scale-[0.96] disabled:bg-slate-50 disabled:text-slate-400 disabled:text-opacity-100 motion-reduce:transition-none'
 const interfaceLanguageOptions = ['system', 'en', 'nl'] as const satisfies readonly InterfaceLanguage[]
 const interfaceThemeOptions = ['system', 'light', 'dark'] as const satisfies readonly InterfaceTheme[]
 
@@ -372,22 +372,7 @@ export function SettingsView() {
               }
             }}
           >
-            {local.update.status === 'downloaded' ? (
-              <span
-                className={`inline-grid items-center transition-[grid-template-columns] duration-150 ease-in-out motion-reduce:transition-none ${
-                  local.updateRestartPending ? 'grid-cols-[16px_auto]' : 'grid-cols-[0px_auto]'
-                }`}
-              >
-                <span className="min-w-0 overflow-hidden" aria-hidden="true">
-                  <span className="flex w-4 items-center">
-                    {local.updateRestartPending ? <Spinner size="xs" /> : null}
-                  </span>
-                </span>
-                <span>{updateButtonLabel(local.update, t)}</span>
-              </span>
-            ) : (
-              updateButtonLabel(local.update, t)
-            )}
+            <PendingLabel pending={local.updateRestartPending}>{updateButtonLabel(local.update, t)}</PendingLabel>
           </Button>
         </SettingsRow>
 

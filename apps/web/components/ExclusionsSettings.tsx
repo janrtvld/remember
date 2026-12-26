@@ -112,7 +112,7 @@ function CaptureModeSwitch({
           aria-pressed={value === mode}
           disabled={disabled}
           onClick={() => onChange(mode)}
-          className={`relative h-7 whitespace-nowrap rounded-[5px] px-2.5 font-medium text-sm outline-none transition-[background-color,color,box-shadow,transform] duration-150 ease-out before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] focus-visible:ring-2 focus-visible:ring-slate-400 active:scale-[0.96] disabled:cursor-wait motion-reduce:transition-none ${
+          className={`relative h-7 whitespace-nowrap rounded-[5px] px-2.5 font-medium text-sm outline-none transition-[background-color,color,box-shadow,scale] duration-150 ease-out before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] focus-visible:ring-2 focus-visible:ring-slate-400 motion-safe:active:scale-[0.96] disabled:cursor-wait motion-reduce:transition-none ${
             value === mode ? 'bg-selected text-slate-900 shadow-raised' : 'text-slate-600 hover:text-slate-800'
           }`}
         >
@@ -308,7 +308,7 @@ export function ExclusionsSettings({ onPendingChange }: { onPendingChange?: (pen
               aria-selected={view === id}
               aria-controls={`exclusions-${id}-panel`}
               onClick={() => setView(id)}
-              className={`relative h-7 rounded-[5px] px-2.5 font-medium text-sm outline-none transition-[background-color,color,box-shadow,transform] duration-150 ease-out before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] focus-visible:ring-2 focus-visible:ring-slate-400 active:scale-[0.96] motion-reduce:transition-none ${
+              className={`relative h-7 rounded-[5px] px-2.5 font-medium text-sm outline-none transition-[background-color,color,box-shadow,scale] duration-150 ease-out before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] focus-visible:ring-2 focus-visible:ring-slate-400 motion-safe:active:scale-[0.96] motion-reduce:transition-none ${
                 view === id ? 'bg-selected text-slate-900 shadow-raised' : 'text-slate-600 hover:text-slate-800'
               }`}
             >
@@ -342,7 +342,7 @@ export function ExclusionsSettings({ onPendingChange }: { onPendingChange?: (pen
             onClick={() =>
               void save('password-managers', { excludePasswordManagers: !settings.excludePasswordManagers })
             }
-            className="grid min-h-[64px] w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 px-3 text-left outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 active:scale-[0.99] disabled:cursor-wait motion-reduce:transition-none"
+            className="grid min-h-[64px] w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 px-3 text-left outline-none transition-colors duration-150 ease-out hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-wait motion-reduce:transition-none"
           >
             <span className="flex size-9 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
               <IconKey1 className="size-5" />
@@ -358,7 +358,7 @@ export function ExclusionsSettings({ onPendingChange }: { onPendingChange?: (pen
             aria-pressed={settings.excludePrivateBrowsing}
             disabled={pending !== null}
             onClick={() => void save('private-browsing', { excludePrivateBrowsing: !settings.excludePrivateBrowsing })}
-            className="grid min-h-[64px] w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 px-3 text-left outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 active:scale-[0.99] disabled:cursor-wait motion-reduce:transition-none"
+            className="grid min-h-[64px] w-full grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-3 px-3 text-left outline-none transition-colors duration-150 ease-out hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-wait motion-reduce:transition-none"
           >
             <span className="flex size-9 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
               <IconEyeSlash className="size-5" />
@@ -412,7 +412,7 @@ export function ExclusionsSettings({ onPendingChange }: { onPendingChange?: (pen
                     disabled={pending !== null || coveredByCategory}
                     title={coveredByCategory ? t('Uitgesloten via de categorie Wachtwoordmanagers') : undefined}
                     onClick={() => toggleApp(app.bundleId)}
-                    className="grid min-h-[56px] w-full grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3 text-left outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 active:scale-[0.99] disabled:cursor-default disabled:hover:bg-white motion-reduce:transition-none"
+                    className="grid min-h-[56px] w-full grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-3 text-left outline-none transition-colors duration-150 ease-out hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 disabled:cursor-default disabled:hover:bg-white motion-reduce:transition-none"
                   >
                     <span
                       className={`flex size-8 items-center justify-center overflow-hidden rounded-lg ${icon ? '' : 'bg-slate-100 text-slate-400'}`}
@@ -472,7 +472,7 @@ export function ExclusionsSettings({ onPendingChange }: { onPendingChange?: (pen
               <button
                 type="submit"
                 disabled={!normalizedWebsite || pending !== null}
-                className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 font-medium text-on-accent text-ui outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-slate-300 motion-reduce:transition-none"
+                className="flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 font-medium text-on-accent text-ui outline-none transition-[background-color,scale] duration-150 ease-out hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-2 motion-safe:active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-slate-300 motion-reduce:transition-none"
               >
                 <IconPlusSmall className="size-4" />
                 {t('Voeg toe')}

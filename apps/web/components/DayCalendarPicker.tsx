@@ -73,7 +73,7 @@ export function DayCalendarPicker({ day, days, label }: { day: Day; days: Day[];
           <PopoverPanel
             anchor="bottom start"
             transition
-            className="z-50 mt-1 w-64 origin-top-left rounded-xl bg-white p-2.5 shadow-raised outline-none transition-[opacity,transform] duration-100 ease-out data-closed:scale-[0.98] data-closed:opacity-0 motion-reduce:transition-none"
+            className="z-50 mt-1 w-64 origin-top-left rounded-xl bg-white p-2.5 shadow-raised outline-none transition-[opacity,scale] duration-150 ease-out data-closed:scale-[0.98] data-closed:opacity-0 motion-reduce:transition-none"
           >
             <div className="flex h-8 items-center justify-between px-1">
               <p className="font-semibold text-slate-900 text-sm">{monthLabel}</p>
@@ -82,7 +82,7 @@ export function DayCalendarPicker({ day, days, label }: { day: Day; days: Day[];
                   aria-label={t('Vorige maand')}
                   disabled={previousMonth < monthBounds.first}
                   onClick={() => setVisibleMonth(previousMonth)}
-                  className="before:-inset-1.5 disabled:text-slate-300"
+                  className="before:-inset-x-px before:-inset-y-1.5 disabled:text-slate-300"
                 >
                   <IconChevronLeft className="size-4" aria-hidden="true" />
                 </IconButton>
@@ -90,7 +90,7 @@ export function DayCalendarPicker({ day, days, label }: { day: Day; days: Day[];
                   aria-label={t('Volgende maand')}
                   disabled={nextMonth > monthBounds.last}
                   onClick={() => setVisibleMonth(nextMonth)}
-                  className="before:-inset-1.5 disabled:text-slate-300"
+                  className="before:-inset-x-px before:-inset-y-1.5 disabled:text-slate-300"
                 >
                   <IconChevronRight className="size-4" aria-hidden="true" />
                 </IconButton>
@@ -132,12 +132,12 @@ export function DayCalendarPicker({ day, days, label }: { day: Day; days: Day[];
                     aria-current={selected ? 'date' : undefined}
                     aria-label={fullDateLabel(timestamp, dateLocale)}
                     onClick={() => close()}
-                    className={`relative flex size-[30px] items-center justify-center justify-self-center rounded-full font-medium text-xs tabular-nums outline-none before:absolute before:-inset-2 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1 active:scale-[0.96] motion-reduce:transition-none ${
+                    className={`relative flex size-[30px] items-center justify-center justify-self-center rounded-full font-medium text-xs tabular-nums outline-none before:absolute before:-inset-px focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:ring-offset-1 ${
                       selected
-                        ? 'bg-slate-900 text-white'
+                        ? 'bg-slate-900 text-white active:bg-slate-800'
                         : today
-                          ? 'text-slate-900 ring-1 ring-inset ring-slate-300 hover:bg-slate-100'
-                          : 'text-slate-700 hover:bg-slate-100'
+                          ? 'text-slate-900 ring-1 ring-inset ring-slate-300 hover:bg-slate-100 active:bg-slate-200'
+                          : 'text-slate-700 hover:bg-slate-100 active:bg-slate-200'
                     }`}
                   >
                     {new Date(timestamp).getDate()}

@@ -41,13 +41,13 @@ export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch
     >
       <span
         className={twMerge(
-          'pointer-events-none relative rounded-full bg-switch-track transition-colors duration-150 ease-out group-data-[checked]:bg-blue-700 group-data-[disabled]:opacity-50 motion-reduce:transition-none',
+          'pointer-events-none relative rounded-full bg-switch-track transition-colors duration-150 ease-out group-data-[checked]:bg-blue-700 group-data-[disabled]:opacity-50 group-focus-visible:transition-none motion-reduce:transition-none',
           trackSizes[size]
         )}
       >
         <span
           className={twMerge(
-            'absolute rounded-full bg-switch-thumb ring-2 ring-switch-thumb-ring shadow-softer transition-[background-color,transform] duration-150 ease-out group-data-[checked]:translate-x-4 group-data-[checked]:bg-switch-thumb-checked motion-reduce:transition-none',
+            'absolute rounded-full bg-switch-thumb ring-2 ring-switch-thumb-ring shadow-softer transition-[background-color,translate] duration-150 ease-out group-data-[checked]:translate-x-4 group-data-[checked]:bg-switch-thumb-checked group-focus-visible:transition-none motion-reduce:transition-none',
             thumbSizes[size]
           )}
         />

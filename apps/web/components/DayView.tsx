@@ -285,7 +285,7 @@ function ProjectAttentionSection({
                     >
                       <div
                         className={`h-full rounded-full ${colors[index % colors.length]}`}
-                        style={{ width: `${Math.max(4, share)}%` }}
+                        style={{ width: `${share}%` }}
                       />
                     </div>
                   </div>
@@ -666,7 +666,7 @@ function ConversationsSection({ day, conversations }: { day: Day; conversations:
           <li key={reference}>
             <Link
               href={dayConversationHref(day, conversation)}
-              className="group flex w-full items-center justify-between gap-3 rounded-lg px-1.5 py-3 text-left outline-none transition-[background-color,transform] duration-150 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-slate-400 active:scale-[0.995] motion-reduce:transition-none"
+              className="group flex w-full items-center justify-between gap-3 rounded-lg px-1.5 py-3 text-left outline-none transition-colors duration-150 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-slate-400 motion-reduce:transition-none"
             >
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="shrink-0 font-medium text-slate-500 text-xs tabular-nums">
@@ -693,7 +693,7 @@ function ConversationsSection({ day, conversations }: { day: Day; conversations:
                 ) : null}
               </div>
               <IconChevronRight
-                className="size-3.5 shrink-0 text-slate-300 transition-[color,transform] duration-150 group-hover:translate-x-px group-hover:text-slate-500 motion-reduce:transition-none"
+                className="size-3.5 shrink-0 text-slate-300 transition-colors duration-150 group-hover:text-slate-500 motion-reduce:transition-none"
                 aria-hidden="true"
               />
             </Link>
@@ -1380,7 +1380,7 @@ function ConversationDetail({
                   transition
                   role="region"
                   aria-labelledby="conversation-transcript-heading"
-                  className="origin-top pt-3 transition-[opacity,transform] duration-150 ease-out data-closed:-translate-y-1 data-closed:opacity-0 motion-reduce:transform-none motion-reduce:transition-none"
+                  className="origin-top pt-3 transition-[opacity,translate] duration-150 ease-out data-closed:-translate-y-1 data-closed:opacity-0 motion-reduce:translate-none motion-reduce:transition-none"
                 >
                   {transcriptEntries.length ? (
                     <ol className="grid max-w-[72ch] gap-5">
@@ -1461,7 +1461,7 @@ function DayTabsNavigation({ day, activeTab }: { day: Day; activeTab: DayTab }) 
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
               onKeyDown={(event) => handleKeyDown(event, item.id)}
-              className={`relative min-h-8 shrink-0 px-0.5 font-medium text-ui outline-none transition-[color,transform] duration-150 ease-out after:pointer-events-none after:absolute after:inset-x-0.5 after:-bottom-px after:h-[2.5px] after:rounded-full after:transition-colors after:duration-150 after:content-[''] hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.96] motion-reduce:transition-none motion-reduce:after:transition-none ${
+              className={`relative min-h-8 shrink-0 px-0.5 font-medium text-ui outline-none after:pointer-events-none after:absolute after:inset-x-0.5 after:-bottom-px after:h-[2.5px] after:rounded-full after:content-[''] hover:text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 ${
                 selected ? 'text-slate-900 after:bg-blue-700' : 'text-slate-500 after:bg-transparent'
               }`}
             >

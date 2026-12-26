@@ -1,71 +1,58 @@
 'use client'
 
-import { Check as IconCheckmark1, Copy as IconSquareBehindSquare1 } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useI18n } from '@internal/locales'
+import { Check, Copy } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { twMerge } from 'tailwind-merge'
 import { IconButton } from './IconButton'
 
-const variants = {
-  hidden: { opacity: 0, scale: 0.5, transition: { duration: 0.1 } },
-  visible: { opacity: 1, scale: 1, transition: { duration: 0.1 } },
-}
-
-export function CopyIcon({
-  label,
-  ariaLabel,
-  value,
-  className,
-}: {
-  label?: string
-  ariaLabel?: string
-  value: string
-  className?: string
-}) {
+export function CopyIcon({ ariaLabel, value, className }: { ariaLabel?: string; value: string; className?: string }) {
+  const { t } = useI18n()
   const [copied, setCopied] = useState(false)
+  const attempt = useRef(0)
+  const reset = useRef<number | undefined>(undefined)
 
-  const copy = () => {
-    navigator.clipboard.writeText(value)
-    setCopied(true)
-    setTimeout(() => {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Changing the text invalidates any pending clipboard write.
+  useEffect(() => {
+    setCopied(false)
+    return () => {
+      attempt.current++
+      window.clearTimeout(reset.current)
+    }
+  }, [value])
+
+  async function copy() {
+    const current = ++attempt.current
+    window.clearTimeout(reset.current)
+    try {
+      await navigator.clipboard.writeText(value)
+    } catch {
+      if (current !== attempt.current) return
       setCopied(false)
-    }, 1000)
-  }
-
-  const animatedIcon = (
-    <AnimatePresence mode="wait" initial={false}>
-      {copied ? (
-        <motion.span key="checkmark" variants={variants} initial="hidden" animate="visible" exit="hidden">
-          <IconCheckmark1 className="size-3.5 text-slate-500" />
-        </motion.span>
-      ) : (
-        <motion.span key="copy" variants={variants} initial="hidden" animate="visible" exit="hidden">
-          <IconSquareBehindSquare1 className="size-3.5 text-slate-500" />
-        </motion.span>
-      )}
-    </AnimatePresence>
-  )
-
-  if (!label) {
-    return (
-      <IconButton size="compact" aria-label={ariaLabel ?? 'Kopieer'} className={className} onClick={copy}>
-        {animatedIcon}
-      </IconButton>
-    )
+      toast.error(t('Kopiëren is niet gelukt. Probeer opnieuw.'), { id: 'copy-failed' })
+      return
+    }
+    if (current !== attempt.current) return
+    toast.dismiss('copy-failed')
+    setCopied(true)
+    reset.current = window.setTimeout(() => setCopied(false), 1000)
   }
 
   return (
-    <button
-      type="button"
-      aria-label={ariaLabel ?? label}
-      className={twMerge(
-        'flex w-fit items-center justify-center gap-2 rounded-md border border-slate-300 p-2 text-slate-700 transition-colors hover:border-slate-500',
-        className
-      )}
+    <IconButton
+      size="compact"
+      aria-label={copied ? t('Gekopieerd') : (ariaLabel ?? t('Kopiëren'))}
+      className={twMerge(className, copied && 'opacity-100')}
       onClick={copy}
     >
-      <span className="text-sm">{label}</span>
-      {animatedIcon}
-    </button>
+      <span className="grid size-3.5 *:col-start-1 *:row-start-1 *:size-full motion-safe:*:transition-opacity motion-safe:*:duration-100">
+        <Copy aria-hidden className={copied ? 'opacity-0' : 'opacity-100'} />
+        <Check aria-hidden className={copied ? 'opacity-100' : 'opacity-0'} />
+      </span>
+      <span className="sr-only" role="status">
+        {copied ? t('Gekopieerd') : ''}
+      </span>
+    </IconButton>
   )
 }

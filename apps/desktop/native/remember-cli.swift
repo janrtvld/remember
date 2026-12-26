@@ -164,7 +164,7 @@ private final class EvidenceDatabase {
         let result = sqlite3_open_v2(url.path, &database, SQLITE_OPEN_READONLY, nil)
         guard result == SQLITE_OK, database != nil else {
             availabilityError = "lokale database kan niet read-only worden geopend: \(url.lastPathComponent)"
-            if required { fail(availabilityError!) }
+            if required, let availabilityError { fail(availabilityError) }
             return
         }
         sqlite3_busy_timeout(database, 5_000)
@@ -194,7 +194,7 @@ private final class EvidenceDatabase {
         }
         if status != SQLITE_ROW && status != SQLITE_DONE {
             availabilityError = "lokale database is niet beschikbaar: \(url.lastPathComponent): \(errorMessage())"
-            if required { fail(availabilityError!) }
+            if required, let availabilityError { fail(availabilityError) }
         }
     }
 
@@ -867,7 +867,9 @@ private func runNow() {
         capture["availability"] = "live"
         capture["observedAt"] = live["observedAt"] ?? NSNull()
         result["capture"] = capture
-        var processing = result["processing"] as! [String: Any]
+        guard var processing = result["processing"] as? [String: Any] else {
+            fail("verwerkingsstatus ontbreekt")
+        }
         processing["live"] = live["processing"] ?? NSNull()
         result["processing"] = processing
     } catch {
@@ -1122,9 +1124,7 @@ private func runStatus() {
         "rawAudioRetention": "local audio may be retained; inspect the app for availability",
     ]
     if jsonOutput {
-        let data = try! JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
-        FileHandle.standardOutput.write(data)
-        print()
+        writeJSONObject(result)
     } else {
         print("Remember")
         print("Evidence: \(databaseURL().path)")
@@ -1287,9 +1287,7 @@ private func runUsage() {
         let output = rows.map {
             ["application": string($0, "application"), "durationMs": number($0, "duration_ms")] as [String: Any]
         }
-        let data = try! JSONSerialization.data(withJSONObject: output, options: [.prettyPrinted, .sortedKeys])
-        FileHandle.standardOutput.write(data)
-        print()
+        writeJSONObject(output)
     } else if rows.isEmpty {
         print("Geen appgebruik gevonden.")
     } else {

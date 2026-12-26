@@ -695,7 +695,7 @@ function WikiBreadcrumb({
                   aria-expanded={settingsOpen}
                   title={t('Space-instellingen')}
                   onClick={onOpenSettings}
-                  className="flex h-7 max-w-52 cursor-pointer items-center gap-1.5 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-[0.97] motion-reduce:transition-none"
+                  className="flex h-7 max-w-52 cursor-pointer items-center gap-1.5 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,scale] duration-150 ease-out hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-safe:active:scale-[0.97] motion-reduce:transition-none"
                 >
                   <WikiSpaceGlyph icon={space.icon} color={space.color} className="size-3.5" />
                   <span className="min-w-0 truncate">{space.name}</span>
@@ -703,7 +703,7 @@ function WikiBreadcrumb({
               ) : (
                 <Link
                   href={wikiHomeHref(space.id)}
-                  className="flex h-7 max-w-52 items-center gap-1.5 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-[0.97] motion-reduce:transition-none"
+                  className="flex h-7 max-w-52 items-center gap-1.5 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,scale] duration-150 ease-out hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-safe:active:scale-[0.97] motion-reduce:transition-none"
                 >
                   <WikiSpaceGlyph icon={space.icon} color={space.color} className="size-3.5" />
                   <span className="min-w-0 truncate">{space.name}</span>
@@ -727,7 +727,7 @@ function WikiBreadcrumb({
                   {page ? (
                     <Link
                       href={wikiCategoryHref(space.id, visibleCategory.slug)}
-                      className="flex h-7 max-w-40 items-center truncate rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,color,transform] duration-150 ease-out hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-[0.97] motion-reduce:transition-none"
+                      className="flex h-7 max-w-40 items-center truncate rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,color,scale] duration-150 ease-out hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-safe:active:scale-[0.97] motion-reduce:transition-none"
                     >
                       {t(visibleCategory.label)}
                     </Link>
@@ -745,7 +745,7 @@ function WikiBreadcrumb({
                 <li className="min-w-0">
                   <Link
                     href={wikiPageHref(space.id, ancestor.slug)}
-                    className="flex h-7 max-w-40 items-center truncate rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,color,transform] duration-150 ease-out hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-[0.97] motion-reduce:transition-none"
+                    className="flex h-7 max-w-40 items-center truncate rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,color,scale] duration-150 ease-out hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-safe:active:scale-[0.97] motion-reduce:transition-none"
                   >
                     {ancestor.title}
                   </Link>
@@ -908,7 +908,7 @@ function WikiPageTreeCrumb({ space, page, pages }: { space: WikiSpace; page: Wik
     <Menu>
       <MenuButton
         aria-label={t('Pagina’s in {title}', { title: root.title })}
-        className="flex h-7 max-w-[32rem] cursor-pointer items-center gap-1 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-[0.97] data-[open]:bg-slate-100 motion-reduce:transition-none"
+        className="flex h-7 max-w-[32rem] cursor-pointer items-center gap-1 rounded-md px-1.5 font-medium text-slate-800 outline-none transition-[background-color,scale] duration-150 ease-out hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-safe:active:scale-[0.97] data-[open]:bg-slate-100 motion-reduce:transition-none"
       >
         <span className="truncate">{page.title}</span>
         <IconChevronDown className="size-3.5 shrink-0 text-slate-500" aria-hidden="true" />
@@ -1110,7 +1110,7 @@ function WikiSpaceHeader({
         </div>
         <Link
           href={wikiSuggestionsHref(space.id)}
-          className="relative flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 font-medium text-slate-600 text-sm outline-none transition-[background-color,color,transform] duration-150 ease-out before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.97] motion-reduce:transition-none"
+          className="relative flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 font-medium text-slate-600 text-sm outline-none transition-[background-color,color,scale] duration-150 ease-out before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-safe:active:scale-[0.97] motion-reduce:transition-none"
         >
           <span className="relative">{t('Voorstellen')}</span>
           {suggestionCount > 0 ? (
@@ -1174,7 +1174,7 @@ function WikiSuggestions({
         <header className="grid justify-items-start gap-2">
           <Link
             href={wikiHomeHref(space.id)}
-            className="relative -ml-2 flex h-8 items-center gap-1 rounded-md px-2 font-medium text-slate-500 text-sm outline-none transition-[background-color,color,transform] duration-150 ease-out before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.97] motion-reduce:transition-none"
+            className="relative -ml-2 flex h-8 items-center gap-1 rounded-md px-2 font-medium text-slate-500 text-sm outline-none transition-[background-color,color,scale] duration-150 ease-out before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-slate-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-safe:active:scale-[0.97] motion-reduce:transition-none"
           >
             <IconArrowLeft className="size-3.5" aria-hidden="true" />
             {t('Terug')}
@@ -1524,7 +1524,7 @@ function WikiSettingsDialog({
                       aria-pressed={maintenanceMode === mode}
                       disabled={saving}
                       onClick={() => setMaintenanceMode(mode)}
-                      className={`h-7 rounded-[5px] px-2.5 font-medium text-sm outline-none transition-[background-color,color,box-shadow,transform] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-slate-400 active:scale-[0.96] disabled:cursor-wait motion-reduce:transition-none ${
+                      className={`h-7 rounded-[5px] px-2.5 font-medium text-sm outline-none transition-[background-color,color,box-shadow,scale] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-slate-400 motion-safe:active:scale-[0.96] disabled:cursor-wait motion-reduce:transition-none ${
                         maintenanceMode === mode
                           ? 'bg-white text-slate-900 shadow-raised'
                           : 'text-slate-600 hover:text-slate-800'
@@ -1574,14 +1574,14 @@ function WikiSpaceAppearancePicker({
         disabled={saving}
         aria-label={t('Icoon en kleur wijzigen')}
         title={t('Icoon en kleur wijzigen')}
-        className="group rounded-lg outline-none transition-[filter,transform] duration-150 ease-out hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 active:scale-[0.96] disabled:cursor-wait disabled:opacity-60 motion-reduce:transition-none"
+        className="group rounded-lg outline-none transition-[filter,scale] duration-150 ease-out hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400 motion-safe:active:scale-[0.96] disabled:cursor-wait disabled:opacity-60 motion-reduce:transition-none"
       >
         <WikiSpaceBadge icon={space.icon} color={space.color} className="size-9 rounded-lg" iconClassName="size-6" />
       </PopoverButton>
       <PopoverPanel
         anchor="bottom start"
         transition
-        className="z-50 mt-2 w-[min(21.5rem,calc(100vw-2rem))] origin-top-left rounded-xl bg-white p-3 shadow-raised outline-none transition-[opacity,transform] duration-100 ease-out data-closed:scale-[0.98] data-closed:opacity-0 motion-reduce:transition-none"
+        className="z-50 mt-2 w-[min(21.5rem,calc(100vw-2rem))] origin-top-left rounded-xl bg-white p-3 shadow-raised outline-none transition-[opacity,scale] duration-150 ease-out data-closed:scale-[0.98] data-closed:opacity-0 motion-reduce:transition-none"
       >
         <section aria-labelledby="wiki-space-icons-title">
           <h2 id="wiki-space-icons-title" className="px-1 font-medium text-slate-500 text-xs">
@@ -1596,7 +1596,7 @@ function WikiSpaceAppearancePicker({
                 aria-pressed={choice.id === space.icon}
                 disabled={saving}
                 onClick={() => onChange({ icon: choice.id })}
-                className="group/icon flex size-8 items-center justify-center rounded-lg outline-none transition-transform duration-100 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-[0.94] disabled:cursor-wait motion-reduce:transition-none"
+                className="group/icon flex size-8 items-center justify-center rounded-lg outline-none transition-transform duration-100 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-safe:active:scale-[0.94] disabled:cursor-wait motion-reduce:transition-none"
               >
                 <span
                   className={`flex size-7 items-center justify-center rounded-md transition-colors duration-100 ease-out group-hover/icon:bg-slate-100 motion-reduce:transition-none ${
@@ -1623,7 +1623,7 @@ function WikiSpaceAppearancePicker({
                 aria-pressed={choice.id === space.color}
                 disabled={saving}
                 onClick={() => onChange({ color: choice.id })}
-                className="flex size-8 items-center justify-center rounded-full outline-none transition-transform duration-100 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 active:scale-[0.94] disabled:cursor-wait motion-reduce:transition-none"
+                className="flex size-8 items-center justify-center rounded-full outline-none transition-transform duration-100 ease-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-400 motion-safe:active:scale-[0.94] disabled:cursor-wait motion-reduce:transition-none"
               >
                 <span
                   className={`size-[22px] rounded-full ${wikiSpaceColorSwatch(choice.id)} ${
@@ -2183,7 +2183,7 @@ function WikiPageHistoryDialog({
         <div className="fixed inset-0 flex items-center justify-center p-4">
           <DialogPanel
             transition
-            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-raised origin-center transition-[opacity,transform] duration-150 ease-out data-[closed]:scale-[0.98] data-[closed]:opacity-0 motion-reduce:transition-none"
+            className="w-full max-w-sm rounded-xl bg-white p-5 shadow-raised origin-center transition-[opacity,scale] duration-150 ease-out data-[closed]:scale-[0.98] data-[closed]:opacity-0 motion-reduce:transition-none"
           >
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">

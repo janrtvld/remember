@@ -3,6 +3,7 @@
 import { LocalBridgeProvider, useLocalBridge } from '@internal/context/LocalBridgeProvider'
 import { LocalI18nProvider, useI18n } from '@internal/locales'
 import { Button } from '@internal/ui/Button'
+import { DashboardToaster } from '@internal/ui/DashboardToaster'
 import { PendingIndicator } from '@internal/ui/PendingIndicator'
 import { Spinner } from '@internal/ui/Spinner'
 import dynamic from 'next/dynamic'
@@ -61,7 +62,6 @@ function DashboardFrame({ children }: { children: ReactNode }) {
   const [setupOnlineError, setSetupOnlineError] = useState(false)
   const setupOnlineRequest = useRef(false)
   const toggleSidebar = useCallback(() => setIsSidebarOpen((current) => !current), [])
-  const openSidebar = useCallback(() => setIsSidebarOpen(true), [])
   const setupStatus = local.state && local.settings ? { state: local.state, settings: local.settings } : null
   const canReadNotes =
     (pathname === '/notes' || pathname === '/notes/') && local.settings && hasCompletedSetupChoices(local.settings)
@@ -157,7 +157,7 @@ function DashboardFrame({ children }: { children: ReactNode }) {
           {t('Naar inhoud')}
         </a>
       </nav>
-      <Sidebar open={isSidebarOpen} onOpen={openSidebar} onHistoryCleared={() => setAssistantVisited(false)} />
+      <Sidebar open={isSidebarOpen} onHistoryCleared={() => setAssistantVisited(false)} />
       <NavigationControls isSidebarOpen={isSidebarOpen} onToggleSidebar={toggleSidebar} />
       <ManualMeetingFloatingControl />
       <DayIntroduction
@@ -173,6 +173,7 @@ function DashboardFrame({ children }: { children: ReactNode }) {
         )}
       >
         <div className="-outline-offset-1 relative flex h-full w-full overflow-hidden bg-white flex-col rounded-xl shadow-shell outline outline-black/6">
+          <DashboardToaster key={pathname} />
           <div id="dashboard-page-header" className="shrink-0 empty:hidden" />
           <main
             id="main-content"
