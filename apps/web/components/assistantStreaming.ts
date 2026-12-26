@@ -17,6 +17,8 @@ export function rehypeStreamingWords({ enabled }: { enabled: boolean }) {
           visit(child)
           return [child]
         }
+        // Markdown tables have separator newlines between rows, where spans are invalid.
+        if (!child.value.trim()) return [child]
         return (child.value.match(/\S+\s*|\s+/gu) ?? []).map((value) => ({
           type: 'element',
           tagName: 'span',

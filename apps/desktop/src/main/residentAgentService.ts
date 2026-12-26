@@ -1076,6 +1076,16 @@ ${turn.instruction}`
 
   return {
     snapshot,
+    clearHistory(latestMessageId: string) {
+      if (disposed) throw new Error('assistant-unavailable')
+      if (active || recoveryStop) return 'busy' as const
+      const result = store.clearHistory(latestMessageId)
+      if (result === 'cleared') {
+        queuedForThisSession.clear()
+        changed()
+      }
+      return result
+    },
     proactiveAttention,
     proactiveState,
     deliveredProactiveInitiative: (id: string, inputHash: string) => store.deliveredProactiveInitiative(id, inputHash),

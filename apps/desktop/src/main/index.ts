@@ -179,6 +179,7 @@ if (claudeAnalysisConfig.status === 'invalid') {
 markStartup('main-module-prepared')
 
 function showWindow() {
+  if (isQuitting) return
   if (!mainWindow || mainWindow.isDestroyed()) {
     if (!rendererBaseUrl) return
     const rendererUrl = startupErrorRendererUrl
@@ -489,6 +490,10 @@ const appExitStrategy = createAppExitStrategy({
 const shutdownApplication = createAppShutdown({
   stopProcesses: shutdownAgentProcesses,
   stopCapture: [
+    // Hide the UI before disposing any of the services the renderer reads from.
+    () => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide()
+    },
     disposeDailyReview,
     disposeDictation,
     async () => {

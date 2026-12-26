@@ -90,6 +90,7 @@ const bridge: RememberBridge = {
   setWorkItemAgentProject: (itemId, project) => ipcRenderer.invoke(CHANNELS.setWorkItemAgentProject, itemId, project),
   getAssistantTaskActionsEnabled: () => ipcRenderer.invoke(CHANNELS.getAssistantTaskActionsEnabled),
   getAssistantConversation: (beforeMessageId) => ipcRenderer.invoke(CHANNELS.getAssistantConversation, beforeMessageId),
+  clearAssistantHistory: (latestMessageId) => ipcRenderer.invoke(CHANNELS.clearAssistantHistory, latestMessageId),
   getAssistantTaskDraft: (workItemId) => ipcRenderer.invoke(CHANNELS.getAssistantTaskDraft, workItemId),
   controlAssistantTask: (input) => ipcRenderer.invoke(CHANNELS.controlAssistantTask, input),
   sendAssistantMessage: (input) => ipcRenderer.invoke(CHANNELS.sendAssistantMessage, input),

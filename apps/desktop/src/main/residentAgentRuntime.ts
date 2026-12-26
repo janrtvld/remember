@@ -76,7 +76,9 @@ export function registerResidentAgent(
   const briefingEnabled = !app.isPackaged && process.env.REMEMBER_QA_BRIEFING_ENABLED === '1'
   if (briefingEnabled && qaHostEndpoint) throw new Error('briefing-gates-conflict')
   let refreshAttention = () => {}
+  const readsLifetime = new AbortController()
   const notifyRenderer = () => {
+    if (readsLifetime.signal.aborted) return
     refreshAttention()
     for (const window of BrowserWindow.getAllWindows())
       if (!window.isDestroyed()) window.webContents.send(CHANNELS.assistantChanged)
@@ -455,7 +457,6 @@ export function registerResidentAgent(
     refreshAttention()
   })
   refreshAttention()
-  const readsLifetime = new AbortController()
   const warmedSnapshots = new Map<string, { policy: string; promise: Promise<void> }>()
   let sourceReadsReady = false
   const warmSnapshotSources = async (beforeMessageId?: string) => {
@@ -546,7 +547,20 @@ export function registerResidentAgent(
     trusted(event)
     if (beforeMessageId !== undefined && (typeof beforeMessageId !== 'string' || beforeMessageId.length > 200))
       throw new Error('invalid-assistant-message')
-    return snapshot(beforeMessageId)
+    return snapshot(beforeMessageId).catch((error) => {
+      // The window can have a read in flight when quit or a full data reset
+      // disposes this runtime. Only this lifetime's cancellation ends the feed.
+      if (readsLifetime.signal.aborted && error === readsLifetime.signal.reason)
+        return { messages: [], activeTurnId: null, hasEarlier: false, execution: 'local' as const }
+      throw error
+    })
+  })
+  ipcMain.handle(CHANNELS.clearAssistantHistory, (event, latestMessageId: unknown) => {
+    trusted(event)
+    if (typeof latestMessageId !== 'string' || !latestMessageId || latestMessageId.length > 200)
+      throw new Error('invalid-assistant-message')
+    readsLifetime.signal.throwIfAborted()
+    return service.clearHistory(latestMessageId)
   })
   ipcMain.handle(CHANNELS.getAssistantTaskDraft, (event, input: unknown) => {
     trusted(event)
@@ -600,7 +614,9 @@ export function registerResidentAgent(
     return service.cancel(messageId)
   })
   ipcMain.handle(CHANNELS.setAssistantComposing, (event, active: unknown) => {
-    if (!displaySenderAllowed(event)) throw new Error('assistant-untrusted-sender')
+    // Hiding the window on quit can send one last blur after the runtime is gone.
+    if (readsLifetime.signal.aborted) return
+    trusted(event)
     service.setComposing(event.sender.id, active)
   })
   ipcMain.handle(CHANNELS.dismissAssistantInitiative, async (event, messageId: unknown) => {

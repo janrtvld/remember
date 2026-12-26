@@ -36,11 +36,10 @@ export function AssistantProgress({
         : t(latest.text)
       : !active
         ? t('Werkstappen')
-        : hasResponse
-          ? t('Antwoord schrijven…')
-          : t('Opdracht uitvoeren…')
+        : t('Even kijken…')
 
-  if (!active && !details.length && !label) return null
+  // The answer replaces a generic progress line in place. Keep real steps inspectable.
+  if (!details.length && !label && (!active || hasResponse)) return null
 
   const content = (
     <>
@@ -59,7 +58,7 @@ export function AssistantProgress({
 
   return (
     <div
-      className="relative mb-3 min-w-0 text-slate-500 text-sm"
+      className="relative mb-2 min-w-0 text-slate-500 text-sm"
       data-assistant-progress={active ? 'active' : 'idle'}
       data-active={active}
     >

@@ -494,6 +494,49 @@ export class ResidentAgentStore {
     this.database.close()
   }
 
+  clearHistory(latestMessageId: string): 'cleared' | 'busy' | 'changed' {
+    return this.commandTransaction(() => {
+      const host = this.hostRun()
+      if (
+        this.remoteRun() ||
+        (host &&
+          (!isResidentHostTerminal(host) ||
+            this.get(host.messageId)?.error === 'assistant-host-context-unavailable')) ||
+        this.unresolvedCommands().length ||
+        this.queuedMessages().length ||
+        this.unresolvedHostTaskExecutions().length ||
+        this.initiatives.unresolved().length ||
+        this.database.prepare("SELECT 1 FROM assistant_message WHERE status = 'streaming' LIMIT 1").get()
+      )
+        return 'busy'
+
+      const latest = this.database.prepare('SELECT id FROM assistant_message ORDER BY sequence DESC LIMIT 1').get()
+      if (!latest || latest.id !== latestMessageId) return 'changed'
+
+      // Keep submission hashes for late retries and keep the independent Tasks, Spaces
+      // and capture stores intact. A new turn must never resume the old provider thread.
+      this.advanceProactiveGeneration()
+      this.database.exec(`
+        DELETE FROM assistant_thread;
+        DELETE FROM assistant_memory_source;
+        DELETE FROM assistant_reply_context;
+        DELETE FROM assistant_task_suggestion;
+        DELETE FROM assistant_proactive_initiative;
+        DELETE FROM assistant_initiative_action;
+        DELETE FROM assistant_task_memory_source;
+        DELETE FROM assistant_task_execution;
+        DELETE FROM assistant_task_run;
+        DELETE FROM assistant_tool_call;
+        DELETE FROM assistant_host_run;
+        DELETE FROM assistant_retired_remote_run;
+        DELETE FROM assistant_command;
+        DELETE FROM assistant_queued_message;
+        DELETE FROM assistant_message;
+      `)
+      return 'cleared'
+    })
+  }
+
   conversation(activeTurnId: string | null, beforeMessageId?: string): AssistantConversation {
     const hostRun = this.hostRun()
     const remoteRun = this.remoteRun()

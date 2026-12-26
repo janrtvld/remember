@@ -1830,6 +1830,7 @@ export interface RememberBridge {
   setWorkItemAgentProject: (itemId: string, project: AgentProject | null) => Promise<WorkItemAgentContext>
   getAssistantTaskActionsEnabled: () => Promise<boolean>
   getAssistantConversation: (beforeMessageId?: string) => Promise<AssistantConversation>
+  clearAssistantHistory: (latestMessageId: string) => Promise<'cleared' | 'busy' | 'changed'>
   getAssistantTaskDraft: (workItemId: string) => Promise<AssistantTaskDraft>
   controlAssistantTask: (input: AssistantTaskControlInput) => Promise<AssistantConversation>
   sendAssistantMessage: (input: SendAssistantMessageInput) => Promise<AssistantConversation>
@@ -1977,6 +1978,7 @@ export const CHANNELS = {
   setWorkItemAgentProject: 'remember:work-items:set-agent-project',
   getAssistantTaskActionsEnabled: 'remember:assistant:task-actions-enabled',
   getAssistantConversation: 'remember:assistant:get',
+  clearAssistantHistory: 'remember:assistant:clear-history',
   getAssistantAttention: 'remember:assistant:attention',
   assistantAttentionChanged: 'remember:assistant:attention-changed',
   markAssistantRead: 'remember:assistant:read',

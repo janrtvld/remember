@@ -7,33 +7,24 @@ import { Spinner } from '@internal/ui/Spinner'
 import type {
   AgentInteraction,
   AssistantConversation,
-  AssistantMessage,
   AssistantTaskAction,
   AssistantTaskDraft,
   LocalSettings,
   RememberBridge,
 } from '@remember/shared'
-import {
-  ArrowDown as IconArrowDown,
-  RotateCw as IconArrowRotateClockwise,
-  ArrowUp as IconArrowUp,
-  Info as IconCircleInfo,
-  Square as IconStop,
-} from 'lucide-react'
+import { ArrowDown as IconArrowDown, ArrowUp as IconArrowUp, Square as IconStop } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AgentWorkerControls } from './AgentWorkerControls'
-import { AssistantBriefingGrant, AssistantBriefingStatus } from './AssistantBriefing'
-import { AssistantCodeBlock } from './AssistantCodeBlock'
-import { AssistantCommandMode, AssistantCommandStatus } from './AssistantCommandControls'
+import { AssistantBriefingGrant } from './AssistantBriefing'
+import { AssistantCommandMode } from './AssistantCommandControls'
+import { AssistantNotifications } from './AssistantNotifications'
 import { AssistantProgress } from './AssistantProgress'
-import { AssistantMarkdownLink, AssistantReferenceCard } from './AssistantReferenceCard'
-import { AssistantSavedResults } from './AssistantSavedResults'
+import { AssistantStarters } from './AssistantStarters'
 import { AssistantTaskStatus } from './AssistantTaskStatus'
-import { reconcileAssistantConversation } from './assistantConversation'
-import { remarkAssistantReferences } from './assistantReferences'
+import { AssistantTimeline, type TimelineActions, UserMessage } from './AssistantTimeline'
 import {
   ASSISTANT_OUTBOX_LIMIT,
   type AssistantSession,
@@ -42,11 +33,9 @@ import {
   restoreAssistantSessionDraft,
   writeAssistantSession,
 } from './assistantSession'
-import { rehypeStreamingWords } from './assistantStreaming'
-import { formatAssistantTimestamp } from './assistantTimestamp'
 import { ComposerDictation } from './ComposerDictation'
-import { coalesceRefresh } from './localDataRefresh'
-import { MarkdownContent } from './MarkdownContent'
+import { useAssistantConversation } from './useAssistantConversation'
+import { isNearLatest, useAssistantScroll } from './useAssistantScroll'
 import { wikiPageHref } from './wikiRoutes'
 
 function containsSubmission(conversation: AssistantConversation | null, id: string) {
@@ -83,17 +72,6 @@ const AssistantChat = memo(function AssistantChat({
   bridge: RememberBridge | null
   settings: LocalSettings | null
 }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const refreshClock = () => setNow(Date.now())
-    refreshClock()
-    const timer = window.setInterval(refreshClock, 60_000)
-    window.addEventListener('focus', refreshClock)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('focus', refreshClock)
-    }
-  }, [])
   const reducedMotion = useReducedMotion()
   const { t } = useI18n()
   const search = useSearchParams()
@@ -111,16 +89,17 @@ const AssistantChat = memo(function AssistantChat({
   const draftValue = useRef('')
   const actionLock = useRef(false)
   const taskActionLock = useRef(false)
-  const [conversation, replaceConversation] = useState<AssistantConversation | null>(null)
-  const setConversation = useCallback((value: AssistantConversation) => {
-    replaceConversation((previous) => reconcileAssistantConversation(previous, value))
-  }, [])
-  const [loadingEarlier, setLoadingEarlier] = useState(false)
-  const [earlierError, setEarlierError] = useState(false)
-  const earlierRead = useRef(false)
-  const historyAnchor = useRef<{ element: HTMLElement; top: number } | null>(null)
-  const conversationRead = useRef(0)
-  const [page, setPage] = useState<{ before?: string }>({})
+  const { scroll, content, awayFromBottom, onScroll, interrupt, followNext, align } = useAssistantScroll()
+  const {
+    conversation,
+    setConversation,
+    conversationRead,
+    loadError,
+    loadEarlier,
+    loadingEarlier,
+    earlierError,
+    reload,
+  } = useAssistantConversation(bridge, scroll, content)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const draftsRef = useRef(drafts)
   draftsRef.current = drafts
@@ -142,6 +121,12 @@ const AssistantChat = memo(function AssistantChat({
   const [sessionError, setSessionError] = useState(false)
   const unconfirmedMessages = localMessages.filter((message) => !containsSubmission(conversation, message.id))
   const emptyChat = Boolean(conversation && !conversation.messages.length && !unconfirmedMessages.length && !taskId)
+  const offerStarters =
+    emptyChat &&
+    !prompt &&
+    !queueEdit &&
+    !conversation?.queuedMessages?.length &&
+    (!conversation?.taskActionsEnabled || conversation.sharedTaskChat)
   const [mode, setMode] = useState<'question' | 'command'>('question')
   const [commandError, setCommandError] = useState<{ messageId: string; message: string } | null>(null)
   draftValue.current = draft
@@ -149,19 +134,10 @@ const AssistantChat = memo(function AssistantChat({
   const [requests, setRequests] = useState<AgentInteraction[]>([])
   const [interactionError, setInteractionError] = useState('')
   const interactionReader = useRef<(() => Promise<AgentInteraction[]>) | null>(null)
-  const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState<{ message: string; hostStopMessageId?: string } | null>(null)
   const [pending, setPending] = useState(false)
   const [stoppingId, setStoppingId] = useState<string | null>(null)
   const initializedPrompt = useRef<string | null>(null)
-  const content = useRef<HTMLDivElement>(null)
-  const scroll = useRef<HTMLDivElement>(null)
-  const follow = useRef(true)
-  const turnAnchor = useRef<string | null>(null)
-  const animateNextScroll = useRef(false)
-  const scrollingToTurn = useRef(false)
-  const answerSpace = useRef<HTMLDivElement>(null)
-  const [awayFromBottom, setAwayFromBottom] = useState(false)
   const lastRead = useRef<string | null>(null)
   const markVisibleRead = useCallback(() => {
     const viewport = scroll.current
@@ -169,10 +145,9 @@ const AssistantChat = memo(function AssistantChat({
       !active ||
       !bridge?.markAssistantRead ||
       !document.hasFocus() ||
-      !viewport ||
-      !viewport.checkVisibility() ||
+      !viewport?.checkVisibility() ||
       document.visibilityState !== 'visible' ||
-      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight >= 48
+      !isNearLatest(viewport)
     )
       return
     const message = conversation?.messages.findLast(
@@ -186,7 +161,7 @@ const AssistantChat = memo(function AssistantChat({
     void bridge.markAssistantRead(message.id).catch(() => {
       if (lastRead.current === message.id) lastRead.current = null
     })
-  }, [active, bridge, conversation])
+  }, [active, bridge, conversation, scroll])
   useEffect(() => {
     markVisibleRead()
     window.addEventListener('focus', markVisibleRead)
@@ -279,9 +254,10 @@ const AssistantChat = memo(function AssistantChat({
   )
   const visibleActionError = hostStopRepresented ? null : actionError
   const error =
-    (!queueEdit && visibleActionError?.message) ||
+    (sessionError ? t('Je concept kan niet lokaal worden bewaard. Houd dit venster open en probeer opnieuw.') : '') ||
     loadError ||
-    (sessionError ? t('Je concept kan niet lokaal worden bewaard. Houd dit venster open en probeer opnieuw.') : '')
+    (!queueEdit && visibleActionError?.message) ||
+    ''
 
   useEffect(() => {
     if (!bridge || sessionReady) return
@@ -426,38 +402,6 @@ const AssistantChat = memo(function AssistantChat({
 
   useEffect(() => {
     if (!bridge) return
-    let alive = true
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const refresh = coalesceRefresh(async () => {
-      if (!alive) return
-      const current = ++conversationRead.current
-      try {
-        const value = await bridge.getAssistantConversation(page.before)
-        if (alive && current === conversationRead.current) {
-          setConversation(value)
-          setLoadError('')
-        }
-      } catch {
-        if (alive && current === conversationRead.current) setLoadError(t('Het gesprek kon niet worden geladen.'))
-      }
-    })
-    const unsubscribe = bridge.onAssistantChanged(() => {
-      if (timer) return
-      timer = setTimeout(() => {
-        timer = null
-        void refresh()
-      }, 80)
-    })
-    void refresh()
-    return () => {
-      alive = false
-      unsubscribe()
-      if (timer) clearTimeout(timer)
-    }
-  }, [bridge, page, setConversation, t])
-
-  useEffect(() => {
-    if (!bridge) return
     if (
       (hasTaskAction && !taskReviewReady) ||
       (hostConnection && (hostConnection !== 'connected' || hostPhase !== 'waiting'))
@@ -493,105 +437,6 @@ const AssistantChat = memo(function AssistantChat({
       unsubscribe()
     }
   }, [bridge, interactionId, hostConnection, hostPhase, hasTaskAction, taskReviewReady, t])
-
-  const loadEarlier = useCallback(async () => {
-    const viewport = scroll.current
-    const firstId = conversation?.messages[0]?.id
-    if (!bridge || !viewport || !firstId || !conversation?.hasEarlier || earlierRead.current) return
-    earlierRead.current = true
-    setLoadingEarlier(true)
-    setEarlierError(false)
-    try {
-      const older = await bridge.getAssistantConversation(firstId)
-      const element = content.current?.querySelector<HTMLElement>(
-        '[data-assistant-user-message], [data-assistant-message]'
-      )
-      if (element) historyAnchor.current = { element, top: element.getBoundingClientRect().top }
-      replaceConversation((current) => {
-        if (!current || current.messages[0]?.id !== firstId) return current
-        const ids = new Set(current.messages.map((message) => message.id))
-        return {
-          ...current,
-          hasEarlier: older.hasEarlier,
-          messages: [...older.messages.filter((message) => !ids.has(message.id)), ...current.messages],
-        }
-      })
-    } catch {
-      setEarlierError(true)
-    } finally {
-      earlierRead.current = false
-      setLoadingEarlier(false)
-    }
-  }, [bridge, conversation])
-
-  useLayoutEffect(() => {
-    const anchor = historyAnchor.current
-    if (anchor && scroll.current) {
-      scroll.current.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top
-      historyAnchor.current = null
-    }
-  })
-
-  const followConversation = useCallback(() => {
-    const viewport = scroll.current
-    const messages = content.current
-    const space = answerSpace.current
-    if (!viewport || !messages || !space) return
-    const anchor = turnAnchor.current
-      ? Array.from(messages.querySelectorAll<HTMLElement>('[data-assistant-user-message]')).find(
-          (element) => element.dataset.assistantUserMessage === turnAnchor.current
-        )
-      : undefined
-    const reserved = anchor
-      ? Math.max(
-          0,
-          Math.round(
-            viewport.clientHeight -
-              24 -
-              (messages.getBoundingClientRect().bottom -
-                anchor.getBoundingClientRect().top -
-                space.getBoundingClientRect().height)
-          )
-        )
-      : 0
-    const height = `${reserved}px`
-    if (space.style.height !== height) space.style.height = height
-    if (follow.current) {
-      if (animateNextScroll.current) {
-        animateNextScroll.current = false
-        const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        scrollingToTurn.current =
-          smooth && Math.abs(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop) > 1
-        viewport.scrollTo({ top: viewport.scrollHeight, behavior: smooth ? 'smooth' : 'instant' })
-      } else if (!scrollingToTurn.current) {
-        viewport.scrollTop = viewport.scrollHeight
-      }
-    }
-  }, [])
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Message commits require scroll alignment; keystrokes do not.
-  useLayoutEffect(followConversation, [conversation, localMessages, followConversation])
-
-  useEffect(() => {
-    const viewport = scroll.current
-    const messages = content.current
-    if (!viewport || !messages) return
-    let frame: number | null = null
-    // The answer spacer resizes messages too; write its height outside observer delivery.
-    const observer = new ResizeObserver(() => {
-      if (frame !== null) return
-      frame = window.requestAnimationFrame(() => {
-        frame = null
-        followConversation()
-      })
-    })
-    observer.observe(messages)
-    observer.observe(viewport)
-    return () => {
-      observer.disconnect()
-      if (frame !== null) window.cancelAnimationFrame(frame)
-    }
-  }, [followConversation])
 
   const run = useCallback(
     async (retry?: string, localRetry?: LocalMessage) => {
@@ -657,14 +502,9 @@ const AssistantChat = memo(function AssistantChat({
       setActionError(null)
       const sendRead = ++conversationRead.current
       if (submission) {
-        if (!submission.queued) {
-          turnAnchor.current = submission.id
-          animateNextScroll.current = true
-        }
+        if (!submission.queued) followNext()
         setLocalMessages((current) => [...current.filter((message) => message.id !== submission.id), submission])
         if (!localRetry) setDraft('')
-        follow.current = true
-        setAwayFromBottom(false)
         composer.current?.focus({ preventScroll: true })
       }
       try {
@@ -686,9 +526,7 @@ const AssistantChat = memo(function AssistantChat({
                     : {}),
             })
         if (sendRead === conversationRead.current) setConversation(value)
-        if (!submission) {
-          follow.current = true
-        }
+        if (!submission) followNext()
         if (!retryId && !submission) {
           setDraft((current) => (current === text ? '' : current))
           if (taskDraft) {
@@ -761,6 +599,7 @@ const AssistantChat = memo(function AssistantChat({
       queueEdit,
       setDraft,
       provider,
+      followNext,
       restoreLocalDraft,
       localMessages,
       commandMode,
@@ -770,6 +609,7 @@ const AssistantChat = memo(function AssistantChat({
       unfinishedHostJob,
       hostResultNeedsCheck,
       canCheckHost,
+      conversationRead,
       setConversation,
       t,
     ]
@@ -874,10 +714,7 @@ const AssistantChat = memo(function AssistantChat({
         })
         if (read === conversationRead.current) {
           if (value.messages.some((message) => message.role === 'user' && message.id === messageId)) {
-            turnAnchor.current = messageId
-            animateNextScroll.current = true
-            follow.current = true
-            setAwayFromBottom(false)
+            followNext()
           }
           setConversation(value)
         }
@@ -885,7 +722,7 @@ const AssistantChat = memo(function AssistantChat({
         await bridge.cancelAssistantTurn(messageId)
         if (edit) {
           finishQueueEdit(edit)
-          setPage((current) => ({ ...current }))
+          reload()
           return
         }
         const value = await bridge.getAssistantConversation()
@@ -930,7 +767,7 @@ const AssistantChat = memo(function AssistantChat({
     try {
       await bridge.cancelAssistantTurn(queueEdit.id)
       finishQueueEdit(queueEdit)
-      setPage((current) => ({ ...current }))
+      reload()
     } catch (cause) {
       if (cause instanceof Error && cause.message.includes('assistant-queue-already-sent')) {
         setQueueEdit(undefined)
@@ -950,6 +787,19 @@ const AssistantChat = memo(function AssistantChat({
     }
   }
 
+  // The timeline sees stable handlers, even when the draft changes. Dispatch against
+  // the latest committed locks, permissions and queue state.
+  const timelineActions = useRef<TimelineActions>({
+    retry: run,
+    stopCommand,
+    controlTask,
+    retainControlFocus,
+    setConversation,
+  })
+  useLayoutEffect(() => {
+    timelineActions.current = { retry: run, stopCommand, controlTask, retainControlFocus, setConversation }
+  })
+
   function recoverSession() {
     if (sessionReadable.current) {
       setSessionError(!writeAssistantSession(assistantSession(drafts, localMessages, queueEdit)))
@@ -966,37 +816,27 @@ const AssistantChat = memo(function AssistantChat({
 
   return (
     <div data-assistant-empty={emptyChat} className="relative flex h-full min-h-0 flex-col">
+      <AssistantNotifications
+        conversation={conversation}
+        error={error}
+        retry={sessionError ? recoverSession : loadError ? reload : undefined}
+      />
       <h1 className="sr-only">{t('Agent')}</h1>
       <div
         ref={scroll}
         data-assistant-scroll
-        onScrollEnd={() => {
-          scrollingToTurn.current = false
-        }}
-        onWheel={() => {
-          scrollingToTurn.current = false
-          follow.current = false
-        }}
-        onPointerDown={() => {
-          scrollingToTurn.current = false
-          follow.current = false
-        }}
+        onWheel={interrupt}
+        onPointerDown={interrupt}
         onKeyDown={(event) => {
           if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
-            scrollingToTurn.current = false
-            follow.current = false
+            interrupt()
           }
         }}
-        onScroll={() => {
+        onScroll={(event) => {
           markVisibleRead()
-          if (scrollingToTurn.current) return
-          const element = scroll.current
-          if (element) {
-            const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 48
-            follow.current = atBottom
-            setAwayFromBottom(!atBottom)
-            if (element.scrollTop < 160 && !atBottom && !earlierError) void loadEarlier()
-          }
+          const viewport = event.currentTarget
+          onScroll(viewport)
+          if (viewport.scrollTop < 160 && !isNearLatest(viewport) && !earlierError) void loadEarlier()
         }}
         className={
           emptyChat
@@ -1005,7 +845,7 @@ const AssistantChat = memo(function AssistantChat({
         }
         style={{ scrollbarGutter: 'stable both-edges' }}
       >
-        <div ref={content} data-assistant-content className="mx-auto w-full max-w-[782px] px-4 py-9">
+        <div ref={content} data-assistant-content className="mx-auto w-full max-w-[45rem] px-4 pt-9 pb-7">
           {!conversation && !error ? (
             <div role="status" className="flex min-h-40 items-center justify-center gap-2 text-slate-500 text-sm">
               <Spinner size="xs" />
@@ -1026,54 +866,28 @@ const AssistantChat = memo(function AssistantChat({
               {t('Opnieuw proberen')}
             </Button>
           ) : null}
-          <div className="space-y-6">
-            {conversation?.messages.map((message, index) => (
-              <AssistantMessageView
-                key={message.id}
-                onConversationChanged={setConversation}
-                message={message}
-                now={now}
-                previousMessage={conversation.messages[index - 1]}
-                hostJob={hostJob?.messageId === message.id ? hostJob : undefined}
-                hasCurrentReview={visibleRequests.some((request) => request.turnId === message.id)}
-                sharedTaskChat={sharedTaskChat}
-                unifiedCommand={commandMode?.unified}
-                commandPending={pending}
-                stopping={stoppingId === message.id}
-                commandError={commandError?.messageId === message.id ? commandError.message : undefined}
-                onCommandStop={() => void stopCommand(message.id)}
-                onCommandFocus={(element) => retainControlFocus(element, message.id)}
+          <div className="space-y-4 [&>article:not(:last-child)]:mb-8">
+            {conversation ? (
+              <AssistantTimeline
+                conversation={conversation}
+                actions={timelineActions}
+                reviewId={visibleRequests[0]?.turnId}
+                stoppingId={stoppingId}
+                commandError={commandError}
+                taskError={taskActionError}
                 taskPending={taskPending !== null || (!sharedTaskChat && pending)}
-                taskError={
-                  taskActionError?.actionId === message.taskAction?.actionId ? taskActionError?.message : undefined
-                }
-                onTaskControl={(command) => {
-                  if (message.taskAction) void controlTask(message.taskAction, command)
-                }}
+                pending={pending}
                 busy={
-                  hostJob?.messageId === message.id
-                    ? pending || Boolean(queueEdit) || !canUseAgent
-                    : busy ||
-                      unfinishedHostJob ||
-                      hostResultNeedsCheck ||
-                      !canSend ||
-                      (sharedTaskChat && recoveryRequired) ||
-                      (recoveryRequired && message.id !== conversation.remoteRecoveryMessageId)
+                  busy || unfinishedHostJob || hostResultNeedsCheck || !canSend || (sharedTaskChat && recoveryRequired)
                 }
-                onRetry={() => void run(message.id)}
-                onCheckFocus={retainControlFocus}
+                hostBusy={pending || Boolean(queueEdit) || !canUseAgent}
               />
-            ))}
+            ) : null}
             {unconfirmedMessages
               .filter((message) => !message.queued || message.failed)
               .map((message) => (
-                <div key={message.id} data-assistant-local-message={message.id} className="space-y-6">
-                  <div
-                    data-assistant-user-message={message.id}
-                    className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl bg-slate-100 px-3.5 py-2.5 text-slate-900 text-ui leading-6"
-                  >
-                    {message.text}
-                  </div>
+                <div key={message.id} data-assistant-local-message={message.id} className="space-y-4">
+                  <UserMessage id={message.id} text={message.text} />
                   {message.failed ? (
                     <div role="alert" className="flex flex-wrap items-center gap-2 text-slate-500 text-sm">
                       <span>{t('Verzenden niet bevestigd. Je bericht blijft bewaard.')}</span>
@@ -1115,22 +929,20 @@ const AssistantChat = memo(function AssistantChat({
               if (event.target instanceof HTMLElement) retainControlFocus(event.target)
             }}
           />
-          <div ref={answerSpace} aria-hidden="true" data-assistant-answer-space />
         </div>
       </div>
       <div className={emptyChat ? 'relative my-auto w-full shrink-0' : 'relative w-full shrink-0'}>
-        {awayFromBottom ? (
+        {awayFromBottom && !emptyChat ? (
           <Button
             size="small"
             variant="solid"
             color="secondary"
             radius="full"
-            className="absolute -top-12 left-1/2 size-8 -translate-x-1/2 p-0 shadow-raised"
+            className="absolute -top-12 left-1/2 z-10 size-8 -translate-x-1/2 border border-slate-200 bg-white/90 p-0 shadow-raised backdrop-blur-md hover:bg-white motion-reduce:active:scale-100 contrast-more:border-slate-600 [@media(prefers-reduced-transparency:reduce)]:bg-white [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none"
             aria-label={t('Naar nieuwste bericht')}
             onClick={() => {
-              follow.current = true
-              if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
-              setAwayFromBottom(false)
+              followNext()
+              align()
             }}
           >
             <IconArrowDown className="size-4" aria-hidden="true" />
@@ -1139,35 +951,20 @@ const AssistantChat = memo(function AssistantChat({
         <div className="custom-scrollbar -my-3 overflow-y-hidden py-3" style={{ scrollbarGutter: 'stable both-edges' }}>
           <div
             className={
-              emptyChat ? 'mx-auto w-full max-w-[782px] px-4 pb-[8vh]' : 'mx-auto w-full max-w-[782px] px-4 pb-3'
+              emptyChat ? 'mx-auto w-full max-w-[42rem] px-4 pb-[6vh]' : 'mx-auto w-full max-w-[45rem] px-4 pb-4'
             }
           >
-            {error ? (
-              <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 text-danger-700 text-sm">
-                <span>{error}</span>
-                {sessionError ? (
-                  <Button size="small" variant="text" color="secondary" onClick={recoverSession}>
-                    {t('Opnieuw proberen')}
-                  </Button>
-                ) : !conversation ? (
-                  <Button
-                    size="small"
-                    variant="text"
-                    color="secondary"
-                    onClick={() => setPage((current) => ({ ...current }))}
-                  >
-                    {t('Opnieuw proberen')}
-                  </Button>
-                ) : !visibleActionError?.hostStopMessageId ? (
-                  <Link href="/agent/" className="underline">
-                    {t('Instellingen')}
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
             {settings?.offlineMode ? (
               <p role="status" className="mb-3 text-slate-500 text-sm">
                 {t('Je bent offline. Je gesprek blijft bewaard.')}
+              </p>
+            ) : null}
+            {settings && !settings.offlineMode && !settings.cloudAnalysisConsent ? (
+              <p role="status" className="mb-3 text-slate-600 text-sm">
+                {t('AI-verwerking staat uit.')}{' '}
+                <Link href="/agent/" className="underline underline-offset-2">
+                  {t('Instellingen')}
+                </Link>
               </p>
             ) : null}
             {recoveryRequired && !activeId && !hostJob && !unfinishedCommand ? (
@@ -1361,7 +1158,7 @@ const AssistantChat = memo(function AssistantChat({
               </div>
             ) : null}
             {emptyChat ? (
-              <h2 className="mb-6 text-center font-medium text-lg tracking-tight text-slate-900">
+              <h2 className="mb-5 text-center font-semibold text-xl tracking-tight text-slate-900">
                 {t('Wat houdt je bezig?')}
               </h2>
             ) : null}
@@ -1369,7 +1166,7 @@ const AssistantChat = memo(function AssistantChat({
               layout={reducedMotion ? false : 'position'}
               layoutDependency={emptyChat}
               initial={false}
-              transition={{ layout: { duration: 0.24, ease: [0.4, 0, 0.2, 1] } }}
+              transition={{ layout: emptyChat ? { duration: 0 } : { type: 'spring', duration: 0.34, bounce: 0 } }}
               data-assistant-composer
               onSubmit={(event) => {
                 event.preventDefault()
@@ -1377,12 +1174,14 @@ const AssistantChat = memo(function AssistantChat({
                 if (queueing && !draft.trim() && unfinishedCommand) void stopCommand(unfinishedCommand.id)
                 else void run()
               }}
-              className="rounded-2xl border border-slate-300 bg-white p-2 shadow-[0_4px_20px_0_rgb(0_0_0/0.04)] focus-within:border-slate-400"
+              className="rounded-[1.25rem] border border-slate-200 bg-white p-2 shadow-soft transition-[border-color,box-shadow] duration-150 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-300/50 motion-reduce:transition-none contrast-more:border-slate-700"
             >
               <label htmlFor="assistant-message" className="sr-only">
                 {t('Bericht aan de agent')}
               </label>
-              <div className={emptyChat ? 'relative flex min-h-[86px] items-end gap-2' : 'flex items-end gap-2'}>
+              <div
+                className={emptyChat ? 'flex flex-wrap items-end justify-end gap-x-1 gap-y-2' : 'flex items-end gap-1'}
+              >
                 <textarea
                   id="assistant-message"
                   ref={composer}
@@ -1403,7 +1202,7 @@ const AssistantChat = memo(function AssistantChat({
                       if (!dictating) void run()
                     }
                   }}
-                  className={`block max-h-44 min-h-7 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-base text-slate-900 leading-6 outline-none placeholder:text-slate-400 [field-sizing:content] ${emptyChat ? 'self-start pb-10' : ''}`}
+                  className={`block max-h-[min(11rem,32vh)] min-w-0 resize-none bg-transparent px-2 py-1 text-base text-slate-900 leading-6 outline-none placeholder:text-slate-500 [field-sizing:content] ${emptyChat ? 'min-h-12 basis-full' : 'min-h-8 flex-1'}`}
                 />
                 <ComposerDictation
                   disabled={Boolean(queueEdit) || !sessionReadable.current}
@@ -1423,14 +1222,14 @@ const AssistantChat = memo(function AssistantChat({
                     variant="solid"
                     color="secondary"
                     radius="full"
-                    className="size-8 p-0"
+                    className="size-8 p-0 enabled:active:scale-95 motion-reduce:active:scale-100"
                     aria-label={t('Stoppen')}
                     title={t('Stoppen')}
                     disabled={pending || !unfinishedCommand.command?.canStop}
                     onFocus={(event) => retainControlFocus(event.currentTarget, unfinishedCommand.id)}
                     onClick={() => void stopCommand(unfinishedCommand.id)}
                   >
-                    <IconStop className="size-3.5" aria-hidden="true" />
+                    <IconStop fill="currentColor" className="size-3" aria-hidden="true" />
                   </Button>
                 ) : !unfinishedCommand &&
                   (sharedTaskChat
@@ -1442,23 +1241,23 @@ const AssistantChat = memo(function AssistantChat({
                     variant="solid"
                     color="secondary"
                     radius="full"
-                    className="size-8 p-0"
+                    className="size-8 p-0 enabled:active:scale-95 motion-reduce:active:scale-100"
                     disabled={pending}
                     aria-label={sharedTaskChat && activeId ? t('Antwoord stoppen') : t('Stoppen')}
                     title={t('Stoppen')}
                     onFocus={(event) => retainControlFocus(event.currentTarget)}
                     onClick={() => void stop()}
                   >
-                    <IconStop className="size-3.5" aria-hidden="true" />
+                    <IconStop fill="currentColor" className="size-3" aria-hidden="true" />
                   </Button>
                 ) : null}
                 {!showStop || (queueing && draft.trim()) ? (
                   <Button
                     size="small"
                     variant="solid"
-                    color="secondary"
+                    color="primary"
                     radius="full"
-                    className="size-8 p-0"
+                    className="size-8 p-0 enabled:active:scale-95 motion-reduce:active:scale-100"
                     aria-label={queueing ? t('Bericht in wachtrij') : t('Versturen')}
                     title={queueing ? t('Bericht in wachtrij') : t('Versturen')}
                     type="submit"
@@ -1484,6 +1283,17 @@ const AssistantChat = memo(function AssistantChat({
                 ) : null}
               </div>
             </motion.form>
+            {offerStarters && canSend && !error ? (
+              <AssistantStarters
+                hidden={Boolean(draft) || dictating || !sessionReady}
+                onSelect={(text) => {
+                  if (draft || !sessionReadable.current) return
+                  setDraft(text)
+                  composer.current?.focus({ preventScroll: true })
+                  updateComposing(true)
+                }}
+              />
+            ) : null}
             <div className="flex items-center justify-end px-2">
               {commandMode && !taskId && !taskDraft ? (
                 commandMode.unified ? null : (
@@ -1499,304 +1309,3 @@ const AssistantChat = memo(function AssistantChat({
     </div>
   )
 })
-
-const AssistantAnswer = memo(function AssistantAnswer({
-  text,
-  results,
-  initiative,
-  status,
-}: Pick<AssistantMessage, 'text' | 'results' | 'initiative' | 'status'>) {
-  const [animateWords] = useState(status === 'streaming')
-  return (
-    <MarkdownContent
-      rehypePlugins={[[rehypeStreamingWords, { enabled: animateWords }]]}
-      components={{ pre: AssistantCodeBlock, a: AssistantMarkdownLink }}
-      remarkPlugins={[
-        [
-          remarkAssistantReferences,
-          {
-            exclude: [
-              ...(results?.map((result) => wikiPageHref(result.spaceId, result.slug)) ?? []),
-              ...(initiative?.taskIds?.map((id) => `/inbox/?item=${encodeURIComponent(id)}`) ?? []),
-            ],
-          },
-        ],
-      ]}
-      className="break-words [overflow-wrap:anywhere] [&_hr]:border-t-[0.5px] [&_hr]:border-slate-200"
-    >
-      {text}
-    </MarkdownContent>
-  )
-})
-
-function AssistantMessageView({
-  message,
-  now,
-  previousMessage,
-  hostJob,
-  hasCurrentReview,
-  busy,
-  onRetry,
-  onCheckFocus,
-  taskPending,
-  taskError,
-  onTaskControl,
-  sharedTaskChat,
-  onConversationChanged,
-  unifiedCommand,
-  commandPending,
-  commandError,
-  onCommandStop,
-  onCommandFocus,
-  stopping,
-}: {
-  onConversationChanged: (conversation: AssistantConversation) => void
-  message: AssistantMessage
-  now: number
-  previousMessage?: AssistantMessage
-  hostJob?: AssistantConversation['hostJob']
-  hasCurrentReview: boolean
-  busy: boolean
-  onRetry: () => void
-  taskPending: boolean
-  taskError?: string
-  onTaskControl: (command: 'check' | 'stop' | 'cancel') => void
-  onCheckFocus: (element: HTMLButtonElement) => void
-  sharedTaskChat?: boolean
-  unifiedCommand?: boolean
-  commandPending: boolean
-  commandError?: string
-  onCommandStop: () => void
-  onCommandFocus: (element: HTMLButtonElement) => void
-  stopping: boolean
-}) {
-  const { t, dateLocale } = useI18n()
-  if (message.role === 'user')
-    return (
-      <div
-        data-assistant-user-message={message.id}
-        className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap break-words rounded-2xl bg-slate-100 px-3.5 py-2.5 text-slate-900 text-ui leading-6"
-      >
-        {message.text}
-      </div>
-    )
-  const incomplete = ['failed', 'cancelled', 'interrupted'].includes(message.status)
-  const waitExpired = message.status === 'cancelled' && message.error === 'assistant-host-request-expired'
-  const contextChanged = message.status === 'cancelled' && message.error === 'assistant-host-context-invalidated'
-  const retiredRemote = message.error?.startsWith('assistant-remote-retired') === true
-  const retiredUnknown = retiredRemote && message.status !== 'cancelled'
-  const status = retiredUnknown
-    ? t('Eerdere externe opdracht. Uitkomst onbekend; niet opnieuw gestart.')
-    : waitExpired
-      ? t('Gestopt: wachttijd verlopen.')
-      : contextChanged
-        ? t('Gestopt: informatie of toegang gewijzigd.')
-        : message.error?.startsWith('codex-remote-')
-          ? t('De opdracht op je agentcomputer moet opnieuw worden gecontroleerd.')
-          : message.status === 'cancelled'
-            ? t('Gestopt')
-            : message.status === 'interrupted'
-              ? t('Onderbroken bij het afsluiten van Remember.')
-              : t('De agent kon dit antwoord niet afronden.')
-  return (
-    <article
-      aria-label={t('Antwoord van je agent')}
-      data-assistant-message={message.id}
-      className="group/message relative min-w-0"
-    >
-      {previousMessage?.role === 'assistant' ? (
-        <div className="mb-6 flex items-center gap-3 text-slate-400 text-xs" data-assistant-message-divider>
-          <span aria-hidden="true" className="h-[0.5px] flex-1 bg-slate-200" />
-          <time
-            dateTime={new Date(message.createdAt).toISOString()}
-            title={new Date(message.createdAt).toLocaleString(dateLocale)}
-            className="shrink-0 tabular-nums"
-          >
-            {formatAssistantTimestamp(message.createdAt, dateLocale, now)}
-          </time>
-          <span aria-hidden="true" className="h-[0.5px] flex-1 bg-slate-200" />
-        </div>
-      ) : null}
-      {message.error === 'assistant-proactive-source-unavailable' ? (
-        <p className="text-slate-500 text-sm">{t('De bron is niet meer beschikbaar.')}</p>
-      ) : null}
-      {!hostJob && !message.taskAction && !message.briefingAction ? (
-        <AssistantProgress
-          steps={message.steps}
-          active={
-            !stopping &&
-            !hasCurrentReview &&
-            (message.command
-              ? ['reserved', 'dispatching', 'running'].includes(message.command.state) && !message.command.stopRequested
-              : message.status === 'streaming')
-          }
-          startedAt={message.createdAt}
-          hasResponse={Boolean(message.text)}
-          label={
-            stopping
-              ? t('Stoppen…')
-              : hasCurrentReview
-                ? t('Wacht op je antwoord')
-                : message.command?.state === 'reserved'
-                  ? t('Klaargezet, nog niet gestart.')
-                  : message.command?.state === 'dispatching'
-                    ? t('Start nog niet bevestigd. Er wordt niets opnieuw gestart.')
-                    : undefined
-          }
-        />
-      ) : null}
-      {message.text ? (
-        <AssistantAnswer
-          text={message.text}
-          results={message.results}
-          initiative={message.initiative}
-          status={message.status}
-        />
-      ) : null}
-      {message.initiative?.taskIds?.length ? (
-        <div className="mt-3 flex flex-wrap">
-          {[...new Set(message.initiative.taskIds)].map((id) => (
-            <AssistantReferenceCard
-              key={id}
-              reference={{ kind: 'task', id, href: `/inbox/?item=${encodeURIComponent(id)}` }}
-            >
-              {t('Taak')}
-            </AssistantReferenceCard>
-          ))}
-        </div>
-      ) : null}
-      <AssistantSavedResults results={message.results} label={t("Opgeslagen pagina's")} openLabel={t('Openen')} />
-      {message.briefingAction ? (
-        <AssistantBriefingStatus action={message.briefingAction} onChanged={onConversationChanged} />
-      ) : null}
-      {message.command &&
-      (!unifiedCommand ||
-        !['reserved', 'dispatching', 'running'].includes(message.command.state) ||
-        message.command.stopRequested) ? (
-        <AssistantCommandStatus
-          command={message.command}
-          unified={unifiedCommand}
-          pending={commandPending}
-          error={commandError}
-          onStop={onCommandStop}
-          onFocus={onCommandFocus}
-        />
-      ) : message.taskAction ? (
-        <div>
-          {sharedTaskChat ? <p className="mt-3 text-slate-500 text-xs">{t('Opdracht · agentcomputer')}</p> : null}
-          <AssistantTaskStatus
-            action={message.taskAction}
-            hasCurrentReview={hasCurrentReview}
-            pending={taskPending}
-            error={taskError}
-            onControl={onTaskControl}
-            onFocus={onCheckFocus}
-            t={t}
-          />
-        </div>
-      ) : hostJob ? (
-        <HostJobStatus
-          hostJob={hostJob}
-          messageError={message.error}
-          hasCurrentReview={hasCurrentReview}
-          busy={busy}
-          onCheck={onRetry}
-          onCheckFocus={onCheckFocus}
-        />
-      ) : null}
-      {incomplete && !hostJob && !message.taskAction && !message.briefingAction && !message.command ? (
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-slate-500 text-sm">
-          {message.status === 'cancelled' ? (
-            <IconStop className="size-3 shrink-0" aria-hidden="true" />
-          ) : (
-            <IconCircleInfo className="size-4 shrink-0" aria-hidden="true" />
-          )}
-          <span role="status">{status}</span>
-          {!retiredRemote && !waitExpired && !contextChanged ? (
-            <Button
-              size="small"
-              variant="text"
-              color="secondary"
-              className="size-8 p-0"
-              aria-label={t('Opnieuw proberen')}
-              title={t('Opnieuw proberen')}
-              disabled={busy}
-              onClick={onRetry}
-            >
-              <IconArrowRotateClockwise className="size-3.5" aria-hidden="true" />
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </article>
-  )
-}
-
-function HostJobStatus({
-  hostJob,
-  messageError,
-  hasCurrentReview,
-  busy,
-  onCheck,
-  onCheckFocus,
-}: {
-  hostJob: NonNullable<AssistantConversation['hostJob']>
-  messageError?: string | null
-  hasCurrentReview: boolean
-  busy: boolean
-  onCheck: () => void
-  onCheckFocus: (element: HTMLButtonElement) => void
-}) {
-  const { t } = useI18n()
-  const { phase, connection, stopRequested, stopReason } = hostJob
-  const resultNeedsCheck = phase === 'completed' && messageError === 'assistant-host-context-unavailable'
-  if (phase === 'completed' && !resultNeedsCheck) return null
-  const stopped = phase === 'stopped'
-  const checking = !stopped && connection === 'connecting'
-  const working = !stopped && connection === 'connected' && ['starting', 'running'].includes(phase)
-  const showCheck = !stopped && (resultNeedsCheck || connection !== 'connected' || phase === 'recovery-required')
-  let status = t('Werkt op je agentcomputer.')
-  if (resultNeedsCheck) status = t('Resultaat nog niet gecontroleerd. De bronnen zijn tijdelijk niet beschikbaar.')
-  else if (stopped)
-    status =
-      stopReason === 'request-expired'
-        ? t('Gestopt: wachttijd verlopen.')
-        : stopReason === 'context-invalidated'
-          ? t('Gestopt: informatie of toegang gewijzigd.')
-          : t('Gestopt')
-  else if (stopReason === 'request-expired') status = t('Wachttijd verlopen. Stoppen is nog niet bevestigd.')
-  else if (stopRequested && stopReason === 'context-invalidated')
-    status = t('Informatie of toegang gewijzigd. Stoppen is nog niet bevestigd.')
-  else if (stopRequested)
-    status =
-      connection === 'connected' && phase !== 'recovery-required' ? t('Stoppen…') : t('Stoppen is nog niet bevestigd.')
-  else if (checking) status = t('Verbinding maken…')
-  else if (phase === 'starting' && connection === 'disconnected')
-    status = t('Start nog niet bevestigd. Er wordt niets opnieuw gestart.')
-  else if (phase === 'recovery-required') status = t('De status van deze opdracht is nog niet bevestigd.')
-  else if (connection === 'disconnected') status = t('Verbinding onderbroken. Status nog niet gecontroleerd.')
-  else if (phase === 'waiting') status = hasCurrentReview ? t('Wacht op je akkoord.') : t('Wacht op Remember.')
-  else if (phase === 'starting') status = t('Opdracht starten…')
-
-  return (
-    <div className="mt-3 flex min-h-5 flex-wrap items-center gap-2 text-slate-500 text-sm">
-      <span role="status" className="flex min-w-0 items-center gap-2">
-        {checking || working ? <Spinner size="xs" /> : null}
-        <span>{status}</span>
-      </span>
-      {showCheck ? (
-        <Button
-          size="small"
-          variant="text"
-          color="secondary"
-          className="pointer-coarse:min-h-11"
-          disabled={busy || checking}
-          onClick={onCheck}
-          onFocus={(event) => onCheckFocus(event.currentTarget)}
-        >
-          {t('Status controleren')}
-        </Button>
-      ) : null}
-    </div>
-  )
-}

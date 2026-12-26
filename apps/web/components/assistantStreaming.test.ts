@@ -25,3 +25,15 @@ test('streaming keeps inline formatting and code intact; historical answers do n
   assert.match(html, /<code class="language-js">const tree = 2\n<\/code>/)
   assert.doesNotMatch(render(false), /assistant-stream-word/)
 })
+
+test('streaming a Markdown table animates cell text without wrapping row separators', () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      MarkdownContent,
+      { rehypePlugins: [[rehypeStreamingWords, { enabled: true }]] },
+      '| Task | Status |\n| --- | --- |\n| Review | Pending |'
+    )
+  )
+  assert.match(html, /<td><span class="assistant-stream-word">Pending<\/span><\/td>/)
+  assert.doesNotMatch(html, /<(?:table|thead|tbody|tr)\b[^>]*>\s*<span|<\/(?:tr|td|th|thead)>\s*<span/)
+})

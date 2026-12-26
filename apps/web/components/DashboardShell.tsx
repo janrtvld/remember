@@ -157,7 +157,7 @@ function DashboardFrame({ children }: { children: ReactNode }) {
           {t('Naar inhoud')}
         </a>
       </nav>
-      <Sidebar open={isSidebarOpen} onOpen={openSidebar} />
+      <Sidebar open={isSidebarOpen} onOpen={openSidebar} onHistoryCleared={() => setAssistantVisited(false)} />
       <NavigationControls isSidebarOpen={isSidebarOpen} onToggleSidebar={toggleSidebar} />
       <ManualMeetingFloatingControl />
       <DayIntroduction

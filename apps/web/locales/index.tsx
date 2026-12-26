@@ -50,7 +50,26 @@ const english: Record<string, string> = {
   'Concept openen': 'Open draft',
   'Het concept kon niet worden geopend.': 'Could not open the draft.',
 
+  'Chatgeschiedenis verwijderen…': 'Delete chat history…',
+  'Chatgeschiedenis verwijderen?': 'Delete chat history?',
+  'Je chatgeschiedenis is al leeg.': 'Your chat history is already empty.',
+  'Rond eerst de lopende opdracht af en controleer eventuele berichten in de wachtrij.':
+    'Finish any active work and check for pending messages first.',
+  'De chat is gewijzigd. Controleer de nieuwe berichten en probeer het opnieuw.':
+    'The chat has changed. Check the new messages and try again.',
+  'De chatgeschiedenis kon niet worden verwijderd. Probeer het opnieuw.': 'Couldn’t delete chat history. Try again.',
+  'Alle berichten in de Agent-chat op deze Mac worden definitief verwijderd. Je concept, taken, opnames en Spaces blijven bewaard.':
+    'This permanently deletes all Agent chat messages on this Mac. Your draft, tasks, recordings and Spaces will be kept.',
   'Wat houdt je bezig?': 'What’s on your mind?',
+  'Laatste gesprek': 'Last conversation',
+  'Open taken': 'Open tasks',
+  'Vat mijn dag samen. Waar heb ik aan gewerkt en wat heb ik afgerond?':
+    'Summarize my day. What did I work on and what did I finish?',
+  'Wat hebben we in mijn laatste gesprek besloten en wie doet wat?':
+    'What did we decide in my last conversation and who is doing what?',
+  'Welke taken staan nog open en wat kan ik het beste eerst doen?':
+    'Which tasks are still open and what should I do first?',
+  'AI-verwerking staat uit.': 'AI processing is off.',
   'Opties voor bericht': 'Message options',
   'Bronnen bekijken': 'View sources',
   Kopiëren: 'Copy',
@@ -1234,7 +1253,9 @@ const english: Record<string, string> = {
   Gereed: 'Done',
   Nu: 'Now',
   Kruimelpad: 'Breadcrumb',
-  Aandacht: 'Attention',
+  Projecttijd: 'Project time',
+  '{duration} actieve tijd gemeten': '{duration} tracked active time',
+  '{duration} geschatte projecttijd': '{duration} estimated across projects',
   Resultaten: 'Outcomes',
   'Nog geen projectverdeling herkend.': 'No project distribution recognized yet.',
   '{project}: {share}% van de herkende projecttijd': '{project}: {share}% of recognized project time',

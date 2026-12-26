@@ -46,3 +46,24 @@ test('live updates preserve loaded earlier pages and empty snapshots clear the c
   assert.equal(next.messages[0], previous.messages[0])
   assert.equal(reconcileAssistantConversation(next, conversation([])).messages.length, 0)
 })
+
+test('repeated latest pages keep the timeline stable while control-only changes still reach the UI', () => {
+  const page = conversation([message('one'), message('two')])
+  page.hasEarlier = true
+  const loaded = conversation([message('older'), ...page.messages])
+  assert.equal(reconcileAssistantConversation(loaded, structuredClone(page)), loaded)
+
+  const waiting = structuredClone(page)
+  waiting.remoteRecoveryRequired = true
+  const next = reconcileAssistantConversation(loaded, waiting)
+  assert.equal(next.messages, loaded.messages)
+  assert.equal(next.remoteRecoveryRequired, true)
+
+  const updated = structuredClone(page)
+  updated.messages[1].command = { state: 'running', targetLabel: 'Mini', canStop: true, stopRequested: false }
+  const running = reconcileAssistantConversation(next, updated)
+  const stopping = structuredClone(updated)
+  assert(stopping.messages[1].command)
+  stopping.messages[1].command.stopRequested = true
+  assert.equal(reconcileAssistantConversation(running, stopping).messages.at(-1)?.command?.stopRequested, true)
+})

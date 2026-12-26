@@ -387,3 +387,45 @@ test('Send now resumes an explicitly selected paused queue after restart without
   assert.equal(h.service.snapshot().messages.at(-1)?.replyTo, queued.clientMessageId)
   h.finish()
 })
+
+test('clearing chat checks the latest reply, resets context and keeps late sends idempotent', async (t) => {
+  const h = setup(t)
+  const input = message('First conversation')
+  const first = h.service.send(input).activeTurnId
+  assert(first)
+  await tick()
+  assert.equal(h.service.clearHistory(first), 'busy')
+  h.finish()
+  await tick()
+  const last = h.service.send(message('Another message')).activeTurnId
+  assert(last)
+  await tick()
+  h.finish()
+  await tick()
+  assert.equal(h.service.clearHistory(first), 'changed')
+  assert.equal(h.service.snapshot().messages.length, 4)
+  const db = new DatabaseSync(h.file)
+  try {
+    db.exec("INSERT OR REPLACE INTO assistant_thread (provider, thread_id) VALUES ('codex', 'previous-thread')")
+    db.exec(
+      "CREATE TRIGGER reject_clear BEFORE DELETE ON assistant_message BEGIN SELECT RAISE(ABORT, 'fixture-error'); END"
+    )
+    assert.throws(() => h.service.clearHistory(last), /fixture-error/)
+    assert.equal(h.service.snapshot().messages.length, 4)
+    assert.equal(db.prepare('SELECT thread_id FROM assistant_thread').get()?.thread_id, 'previous-thread')
+    db.exec('DROP TRIGGER reject_clear')
+    assert.equal(h.service.clearHistory(last), 'cleared')
+    assert.deepEqual(db.prepare('SELECT * FROM assistant_thread').all(), [])
+  } finally {
+    db.close()
+  }
+  await h.restart()
+  assert.deepEqual(h.service.snapshot().messages, [])
+  assert.deepEqual(h.service.send(input).messages, [])
+  h.service.send(message('Fresh start'))
+  await tick()
+  assert.equal(h.calls.length, 3)
+  assert.doesNotMatch(h.calls.at(-1)?.prompt ?? '', /First conversation|Another message/)
+  h.finish()
+  await tick()
+})

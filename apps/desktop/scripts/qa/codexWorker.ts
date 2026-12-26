@@ -30,6 +30,10 @@ readline.createInterface({input:process.stdin}).on('line', line => {
  if(request.method==='turn/start') {
   message=request.params.input[0].text.split('=== Current user request ===\\n').at(-1);turn=message.includes('qa-cancel-no-approval')?'cancel-no-approval':message.includes('qa-cancel')?'cancel':'complete';reply({turn:{id:turn}});
   event('turn/started',{turn:{id:turn}});
+  if(message.includes('qa-ux-failure')) {
+   event('turn/completed',{turn:{id:turn,status:'failed',error:{message:'Synthetic failed reply'}}});
+   return;
+  }
   if(message.includes('qa-ux-typing-history')) {
    const text=Array.from({length:60},(_,index)=>'## Workstream '+(index+1)+'\\n\\nThe synthetic client agreed to review the release plan before confirming the launch date. **Owner:** project lead.\\n\\n- Confirm the remaining questions.\\n- Review the acceptance criteria.\\n\\n| Decision | Status |\\n| --- | --- |\\n| Release review | Pending |\\n| Follow-up agenda | Prepared |').join('\\n\\n---\\n\\n');
    event('item/completed',{item:{id:'typing-history',type:'agentMessage',phase:'final_answer',text}});
@@ -91,6 +95,12 @@ function installHostResultUiFixture(directory: string) {
     qaHostResult: { retryIds: string[]; sendCount: number }
   }) | null = null
   ipcMain.handle(CHANNELS.getAssistantConversation,`
+  )
+  // The host result overlay has no row in the persistent chat to mark as read.
+  replace(
+    '    chatStore.markRead(messageId)',
+    `    if (qaHostResult?.hostJob?.messageId === messageId) return
+    chatStore.markRead(messageId)`
   )
   replace('    return snapshot(beforeMessageId)', '    return qaHostResult ?? snapshot(beforeMessageId)')
   replace(

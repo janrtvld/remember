@@ -20,8 +20,18 @@ import {
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import {
+  type ComponentPropsWithRef,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react'
 import { twMerge } from 'tailwind-merge'
+import { AssistantHistoryMenu } from './AssistantHistoryMenu'
 import { Logo } from './Logo'
 import { isConversationsPath, isWorkdaysPath } from './sidebarNavigation'
 import { WikiSpaceGlyph } from './WikiSpaceBadge'
@@ -47,7 +57,15 @@ const settingsTabs = [
 
 type SidebarTab = (typeof primaryTabs)[number] | (typeof settingsTabs)[number]
 
-export function Sidebar({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+export function Sidebar({
+  open,
+  onOpen,
+  onHistoryCleared,
+}: {
+  open: boolean
+  onOpen: () => void
+  onHistoryCleared: () => void
+}) {
   const { t } = useI18n()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -269,6 +287,7 @@ export function Sidebar({ open, onOpen }: { open: boolean; onOpen: () => void })
               key={tab.href}
               tab={tab}
               active={active}
+              onHistoryCleared={tab.href === '/assistant/' ? onHistoryCleared : undefined}
               notice={
                 tab.href === '/assistant/' && (agentAttention.unread || agentAttention.needsInput)
                   ? t(agentAttention.needsInput ? 'Wacht op je antwoord' : 'Ongelezen')
@@ -416,7 +435,9 @@ function NavItem({
   active,
   warning,
   notice,
+  onHistoryCleared,
 }: {
+  onHistoryCleared?: () => void
   tab: SidebarTab
   active: boolean
   warning?: string
@@ -426,8 +447,9 @@ function NavItem({
   const { t } = useI18n()
   const label = t(tab.label)
 
-  return (
+  const link = (trigger?: ComponentPropsWithRef<'a'>) => (
     <Link
+      {...trigger}
       href={tab.href}
       aria-current={active ? 'page' : undefined}
       aria-label={warning || notice ? `${label}: ${warning ?? notice}` : label}
@@ -448,6 +470,7 @@ function NavItem({
       ) : null}
     </Link>
   )
+  return onHistoryCleared ? <AssistantHistoryMenu onCleared={onHistoryCleared}>{link}</AssistantHistoryMenu> : link()
 }
 
 function SidebarUpdateButton({ update }: { update: UpdateState }) {

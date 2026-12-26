@@ -30,6 +30,9 @@ async function waitFor(check: () => Promise<boolean>, label: string) {
 /** Requires installCodexWorkerFixture in the runner's disposable source copy. */
 export async function residentAgentQa(page: Page, webUrl: string, directory: string) {
   page.setDefaultNavigationTimeout(120_000)
+  if (new URL(page.url()).pathname === '/assistant/') {
+    await page.locator('#assistant-message').waitFor({ state: 'visible' })
+  }
   await page.evaluate(() => window.remember.updateSettings({ offlineMode: false, cloudAnalysisConsent: true }))
   const workIds = await page.evaluate(async () => (await window.remember.listWorkItems()).map((item) => item.id))
   await page.goto(`${webUrl}/assistant/`)
@@ -159,6 +162,8 @@ export async function residentAgentQa(page: Page, webUrl: string, directory: str
     'General chat must not create a WorkItem'
   )
   await page.getByText('Synthetic Worker result verified.', { exact: true }).waitFor({ state: 'visible' })
+  const timeline = page.locator('[data-assistant-scroll]')
+  assert.equal(await timeline.evaluate((element) => element.scrollTop), 0, 'Short follow-ups keep both turns visible')
   await page.goto(`${webUrl}/assistant/`)
   await composer.waitFor({ state: 'visible' })
   await waitFor(
@@ -166,6 +171,8 @@ export async function residentAgentQa(page: Page, webUrl: string, directory: str
     'Renderer must reflect the completed turn before the next keyboard submission'
   )
   await page.screenshot({ path: join(directory, 'assistant-completed.png') })
+  // Give the next turn real overflow to scroll through, without relying on blank answer space.
+  await page.setViewportSize({ width: viewport.width, height: 450 })
   await composer.fill('qa-cancel-no-approval')
   await observeAssistantSubmit(page, 'qa-cancel-no-approval', 1000)
   await waitFor(
@@ -179,10 +186,13 @@ export async function residentAgentQa(page: Page, webUrl: string, directory: str
   )
   const scrollProof = await saveAssistantSubmit(page, directory, 'followup-scroll')
   const positions = scrollProof.samples.map((sample: { scrollTop: number }) => sample.scrollTop)
+  assert(await timeline.evaluate((element) => element.scrollHeight > element.clientHeight))
   assert(
     new Set(positions.map((position: number) => Math.round(position))).size > 3,
     'Follow-up submit animates through intermediate scroll positions'
   )
+  assert(await timeline.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop < 2))
+  await page.setViewportSize(viewport)
   const layout = await page.evaluate(() => {
     const composer = document.querySelector('[data-assistant-composer]')?.getBoundingClientRect()
     const answer = [...document.querySelectorAll('[data-assistant-message]')].at(-1)?.getBoundingClientRect()
@@ -246,24 +256,29 @@ export async function residentAgentQa(page: Page, webUrl: string, directory: str
     'cancelled'
   )
   await page
-    .getByRole('button', { name: /^(Opnieuw proberen|Try again|Retry)$/ })
+    .getByText(/^(Gestopt|Stopped)$/)
     .last()
-    .click()
+    .waitFor()
+  assert.equal(await page.getByRole('button', { name: /^(Opnieuw proberen|Try again|Retry)$/ }).count(), 0)
+  const followup = 'qa-cancel-no-approval follow-up'
+  await composer.fill(followup)
+  await composer.press('Enter')
   await waitFor(
     async () => Boolean((await page.evaluate(() => window.remember.getAssistantConversation())).activeTurnId),
-    'Retry must restart the same user message'
+    'A new message must start a new turn'
   )
   await page.getByRole('button', { name: /^(Stoppen|Stop)$/ }).click()
   await waitFor(
     async () => !(await page.evaluate(() => window.remember.getAssistantConversation())).activeTurnId,
-    'Retried turn must stop without duplicating messages'
+    'The new turn must stop'
   )
   const final = await page.evaluate(() => window.remember.getAssistantConversation())
   assert.equal(
     final.messages.filter((message) => message.role === 'user').length,
-    3,
-    'Retry must not duplicate user messages'
+    4,
+    'The follow-up must add exactly one user message'
   )
+  assert.equal(final.messages.at(-2)?.text, followup)
   assert.equal(final.messages.at(-1)?.status, 'cancelled')
   writeFileSync(join(directory, 'assistant-before-restart.json'), JSON.stringify(final, null, 2))
   await hostResultRecoveryUiQa(page, directory)
@@ -410,7 +425,7 @@ export async function residentAgentAfterRestartQa(page: Page, webUrl: string, di
         persistedMessages: after.messages.length,
         noSyntheticWorkItem: true,
         cancellationAfterReload: true,
-        retryWithoutDuplicateUserMessage: true,
+        newMessageAfterCancellation: true,
         consentRevocationCancels: true,
         fullRestart: true,
         providerThreadAfterRestart: true,
@@ -425,4 +440,76 @@ export async function residentAgentAfterRestartQa(page: Page, webUrl: string, di
   await measureAssistantTyping(page, directory)
   await verifyAssistantHistoryScroll(page, directory)
   await verifyAssistantDraftScopes(page, directory)
+  if (process.argv.includes('--agent-review-ui')) {
+    await verifyClearHistory(page, webUrl)
+    await verifyReplyFailure(page, directory)
+  }
+}
+
+async function verifyClearHistory(page: Page, webUrl: string) {
+  await page.setViewportSize({ width: 980, height: 740 })
+  await page.goto(`${webUrl}/assistant/`)
+  await page.locator('[data-assistant-user-message]').first().waitFor()
+  const composer = page.locator('#assistant-message')
+  const draft = 'Keep this draft when starting over'
+  await composer.fill(draft)
+  const history = () => page.evaluate(async () => (await window.remember.getAssistantConversation()).messages)
+  const before = await history()
+  const dialog = page.getByRole('dialog')
+  const openDialog = async () => {
+    await page.locator('a[href="/assistant/"]').first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name: /Chatgeschiedenis verwijderen|Delete chat history/ }).click()
+    await dialog.getByRole('button', { name: /^(Verwijderen|Delete)$/ }).waitFor()
+  }
+  await openDialog()
+  await dialog.getByRole('button', { name: /^(Annuleren|Cancel)$/ }).click()
+  assert.deepEqual(await history(), before)
+  await openDialog()
+  await dialog.getByRole('button', { name: /^(Verwijderen|Delete)$/ }).click()
+  await page.locator('[data-assistant-empty="true"]').waitFor()
+  assert.deepEqual(await history(), [])
+  assert.equal(await composer.inputValue(), draft)
+  await page.reload()
+  await page.locator('[data-assistant-empty="true"]').waitFor()
+  assert.deepEqual(await history(), [])
+  assert.equal(await composer.inputValue(), draft)
+}
+
+async function verifyReplyFailure(page: Page, directory: string) {
+  await page.evaluate(() => window.remember.updateSettings({ offlineMode: false, cloudAnalysisConsent: true }))
+  await page.reload()
+  await page.locator('[data-assistant-empty="true"]').waitFor()
+  const composer = page.locator('#assistant-message')
+  await composer.fill('qa-ux-failure')
+  await page.getByRole('button', { name: /^(Versturen|Send)$/ }).click()
+  await waitFor(
+    async () =>
+      (await page.evaluate(() => window.remember.getAssistantConversation())).messages.at(-1)?.status === 'failed',
+    'The simulated provider must fail the turn'
+  )
+  const failureText = /^(De agent kon dit antwoord niet afronden|The agent could not finish this reply)\.$/
+  const toast = page.locator('[data-sonner-toast][data-mounted="true"]').filter({ hasText: failureText })
+  await toast.waitFor()
+  await toast.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished))
+  })
+  assert.equal(await toast.getByRole('button').count(), 0)
+  assert.equal(await page.locator('[data-assistant-content]').getByText(failureText).count(), 0)
+  assert.equal(await page.getByRole('button', { name: /^(Opnieuw proberen|Try again|Retry)$/ }).count(), 0)
+  const pane = await page.locator('[data-assistant-empty]').boundingBox()
+  const bounds = await toast.boundingBox()
+  assert(pane && bounds)
+  assert(Math.abs(bounds.x + bounds.width / 2 - pane.x - pane.width / 2) < 2)
+  assert(bounds.y < pane.y + 48)
+  await page.screenshot({ path: join(directory, 'assistant-reply-failure.png') })
+  await composer.fill('qa-ux-short-followup')
+  await composer.press('Enter')
+  await page.getByText('Ontvangen.', { exact: true }).waitFor()
+  await toast.waitFor({ state: 'detached' })
+  const result = await page.evaluate(() => window.remember.getAssistantConversation())
+  assert.deepEqual(
+    result.messages.map((entry) => entry.status),
+    ['completed', 'failed', 'completed', 'completed']
+  )
+  await page.evaluate(() => window.remember.updateSettings({ offlineMode: true }))
 }

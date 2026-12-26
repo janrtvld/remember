@@ -4,6 +4,7 @@ type AssistantBridge = Pick<
   RememberBridge,
   | 'getAssistantTaskActionsEnabled'
   | 'getAssistantConversation'
+  | 'clearAssistantHistory'
   | 'getAssistantTaskDraft'
   | 'controlAssistantTask'
   | 'sendAssistantMessage'
@@ -42,7 +43,7 @@ export function createBrowserAssistantBridge(projectDocuments?: () => Promise<As
         throw new Error('invalid-assistant-message')
       const previous = submissions.get(clientId)
       if (previous !== undefined) {
-        if (previous !== fingerprint) throw new Error('assistant-message-id-conflict')
+        if (previous && previous !== fingerprint) throw new Error('assistant-message-id-conflict')
         return snapshot()
       }
     }
@@ -176,6 +177,15 @@ export function createBrowserAssistantBridge(projectDocuments?: () => Promise<As
     },
     getAssistantTaskActionsEnabled: async () => false,
     getAssistantConversation: async (before) => snapshot(before),
+    clearAssistantHistory: async (latestMessageId) => {
+      if (active) return 'busy'
+      if (!latestMessageId || messages.at(-1)?.id !== latestMessageId) return 'changed'
+      messages.length = 0
+      // Keep IDs to ignore late retransmissions without retaining preview text.
+      for (const id of submissions.keys()) submissions.set(id, '')
+      changed()
+      return 'cleared'
+    },
     sendAssistantMessage: async (input) => start(input),
     sendAssistantQueuedMessage: async () => {
       throw new Error('assistant-queue-unavailable-in-browser-preview')

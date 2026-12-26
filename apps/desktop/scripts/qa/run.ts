@@ -3402,8 +3402,25 @@ See docs/native-verification.md for prerequisites and evidence.`)
       report.scope =
         'Native review keyboard/overflow and chat lifecycle with deterministic provider fixture, no live model or capture'
       await residentAgentQa(await launch(), webUrl, runDirectory)
+      assert(electron)
+      const visibilityPath = join(runDirectory, 'agent-quit-visibility.json')
+      await electron.evaluate(({ app, BrowserWindow }, path) => {
+        const window = BrowserWindow.getAllWindows().find(
+          (candidate) => candidate.isVisible() && candidate.webContents.getURL().includes('/assistant/')
+        )
+        if (!window) throw new Error('Expected a visible Agent window before quit')
+        app.once('before-quit', () => {
+          process
+            .getBuiltinModule('node:fs')
+            .writeFileSync(path, JSON.stringify({ visible: !window.isDestroyed() && window.isVisible() }))
+        })
+      }, visibilityPath)
       await closeElectron()
+      assert.deepEqual(JSON.parse(readFileSync(visibilityPath, 'utf8')), { visible: false })
+      checks.push('Agent window hides synchronously at quit before waiting for background processes')
       await residentAgentAfterRestartQa(await launch(), webUrl, runDirectory)
+      checks.push('A failed reply appears at the top center of Agent without a redo action and a new message works')
+      checks.push('Clearing local Agent history requires confirmation and preserves the draft across reload')
       checks.push(
         'Long review is keyboard reachable and scrollable at 720px; fixture chat, consent cancellation and identity persist after full native restart'
       )
