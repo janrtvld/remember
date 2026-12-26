@@ -156,7 +156,7 @@ test('real WebSocket worker streams, handles approvals and never sends local too
   const settings = requests.find((request) => request.method === 'thread/start')?.params
   assert.equal(settings?.cwd, remote.workspace)
   assert.deepEqual(settings?.config, { web_search: 'live', 'sandbox_workspace_write.network_access': true })
-  assert.equal(JSON.stringify(requests).includes('/Users/jan'), false)
+  assert.doesNotMatch(JSON.stringify(requests).replaceAll(remote.workspace, ''), /\/Users\/[^/]+/)
   assert.equal(JSON.stringify(requests).includes('process.env'), false)
 })
 

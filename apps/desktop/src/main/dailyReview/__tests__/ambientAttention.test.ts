@@ -147,7 +147,7 @@ test('discarding revoked sources is durable and does not consume another task’
         refresh: { status: 'idle', reason: null, targetThrough: null, error: null, progress: null, run: null },
       })
       for (const [index, id] of ['revoked', 'permitted'].entries()) {
-        const text = `Jan, stuur de ${id} versie.`
+        const text = `Max, stuur de ${id} versie.`
         store.appendContextMoment(
           'day',
           {
@@ -232,7 +232,7 @@ test('an offer expiring during validation never consumes another offer without a
     let permittedId = ''
     for (const [index, id] of ['expires', 'permitted'].entries()) {
       const observedAt = index === 0 ? start - 30 * 60_000 + 1 : start - 100
-      const text = `Jan, stuur de ${id} versie.`
+      const text = `Max, stuur de ${id} versie.`
       store.appendContextMoment(
         'day',
         {

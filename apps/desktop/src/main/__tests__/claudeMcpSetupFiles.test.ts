@@ -101,7 +101,7 @@ describe('Claude MCP setup files', () => {
   it('adds a scoped development server without touching production or Claude Code', async () => {
     const paths = { ...(await setup()), serverName: 'remember-dev', dataDirectory: '/isolated/tom/daily-review' }
     paths.command = '/isolated/tom/bin/remember'
-    const production = { command: '/Users/jan/.local/bin/remember', args: ['mcp'] }
+    const production = { command: '/Users/synthetic/.local/bin/remember', args: ['mcp'] }
     const originalCode = JSON.stringify({ mcpServers: { remember: production } })
     await writeFile(paths.config, JSON.stringify({ theme: 'dark', mcpServers: { remember: production } }))
     await writeFile(paths.legacyCodeConfig, originalCode)
@@ -124,9 +124,9 @@ describe('Claude MCP setup files', () => {
     const original = {
       mcpServers: {
         'remember-dev': {
-          command: '/isolated/jan/bin/remember',
+          command: '/isolated/synthetic/bin/remember',
           args: ['mcp'],
-          env: { REMEMBER_DATA_DIR: '/isolated/jan/daily-review' },
+          env: { REMEMBER_DATA_DIR: '/isolated/synthetic/daily-review' },
         },
       },
     }

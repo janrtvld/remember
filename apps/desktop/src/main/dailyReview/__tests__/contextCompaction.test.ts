@@ -55,17 +55,17 @@ describe('ContextSnapshotCompactor', () => {
     assert.equal(isPassiveContext(passive), true)
 
     const newSlide = compactor.compact(
-      event(331_000, 'Meeting agenda\nJan: review proposal tomorrow', { inputIdleSeconds: 330 })
+      event(331_000, 'Meeting agenda\nMax: review proposal tomorrow', { inputIdleSeconds: 330 })
     )
-    assert.equal(newSlide?.text, 'Jan: review proposal tomorrow')
+    assert.equal(newSlide?.text, 'Max: review proposal tomorrow')
     assert.ok(newSlide && isPassiveContext(newSlide))
     assert.equal(
-      compactor.compact(event(361_000, 'Meeting agenda\nJan: review proposal tomorrow', { inputIdleSeconds: 360 })),
+      compactor.compact(event(361_000, 'Meeting agenda\nMax: review proposal tomorrow', { inputIdleSeconds: 360 })),
       null
     )
 
     const resumed = compactor.compact(
-      event(362_000, 'Meeting agenda\nJan: review proposal tomorrow', { inputIdleSeconds: 0 })
+      event(362_000, 'Meeting agenda\nMax: review proposal tomorrow', { inputIdleSeconds: 0 })
     )
     assert.ok(resumed)
     assert.equal(resumed.text, '')

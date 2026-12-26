@@ -193,7 +193,6 @@ async function run(entry: Case) {
           [],
           entry.computerUser ?? null,
           null,
-          '',
           relationshipPassages(entry.evidence, entry.startedAt - 1)
         ),
         FINAL_ANALYSIS_SCHEMA,

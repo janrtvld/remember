@@ -16,7 +16,7 @@ const cleanups: Array<() => void> = []
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup()
 })
-const text = 'Jan, stuur morgen de offerte naar de klant.'
+const text = 'Max, stuur morgen de offerte naar de klant.'
 
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), 'remember-ambient-'))
@@ -134,7 +134,7 @@ function output(evidenceId = 'screen', quote = text) {
   }
 }
 function apply(store: EvidenceStore, evidence: ReturnType<EvidenceStore['ambientTasks']['batch']>, result = output()) {
-  const plan = parseAmbientTaskPlan(result, evidence, 'Jan', store.listWorkItems())
+  const plan = parseAmbientTaskPlan(result, evidence, 'Max', store.listWorkItems())
   store.applyAnalyzedWorkItems({
     workdayId: evidence[0]?.workdayId ?? 'day',
     plan,
@@ -169,7 +169,7 @@ test('a screen request is not a commitment even when the person is the named rec
   const evidence = f.store.ambientTasks.batch(Date.now() + 31_000, allow, allow)
   const result = output()
   for (const item of result.proposed) item.commitmentBasis = 'request'
-  const plan = parseAmbientTaskPlan(result, evidence, 'Jan', [])
+  const plan = parseAmbientTaskPlan(result, evidence, 'Max', [])
   assert.deepEqual(plan.proposed, [])
   assert.deepEqual(plan.notifyTitles, [])
 })
@@ -291,7 +291,7 @@ test('old task-derived content is withheld after source exclusion or deletion an
   f.reopen()
   assert.equal(f.store.deletionRevision(), revision + 1)
   assert.equal(select().length, 0)
-  context(f.store, 'new-public', 'Jan, werk de openbare planning bij voor vrijdag.')
+  context(f.store, 'new-public', 'Max, werk de openbare planning bij voor vrijdag.')
   assert.equal(select().length, 0, 'a fresh allowed input must not re-admit the old derived task')
 })
 
@@ -484,7 +484,7 @@ test('a Day analysis started before live processing cannot mutate tasks after en
   const authority = createAmbientTaskAuthority()
   const oldDayToken = authority.dayAnalysisToken()
   const evidence = f.store.ambientTasks.batch(Date.now() + 31_000, allow, allow)
-  const oldDayPlan = parseAmbientTaskPlan(output(), evidence, 'Jan', [])
+  const oldDayPlan = parseAmbientTaskPlan(output(), evidence, 'Max', [])
   authority.update(true)
   apply(f.store, evidence)
   const item = f.store.listWorkItems()[0]
@@ -510,7 +510,7 @@ test('a Day analysis started before live processing cannot mutate tasks after en
 test('a model budget deferral acknowledges only fully considered sources and preserves the next batch', () => {
   const f = fixture()
   context(f.store)
-  context(f.store, 'second', 'Jan, stuur vrijdag ook de aangepaste planning naar de klant.')
+  context(f.store, 'second', 'Max, stuur vrijdag ook de aangepaste planning naar de klant.')
   const evidence = f.store.ambientTasks.batch(Date.now() + 31_000, allow, allow)
   assert.equal(evidence.length, 2)
   apply(f.store, evidence)
@@ -520,7 +520,7 @@ test('a model budget deferral acknowledges only fully considered sources and pre
     ['second']
   )
   assert.throws(
-    () => parseAmbientTaskPlan({ ...output(), consideredEvidenceIds: [] }, evidence, 'Jan', []),
+    () => parseAmbientTaskPlan({ ...output(), consideredEvidenceIds: [] }, evidence, 'Max', []),
     /ambient-analysis-deferred/
   )
 })
@@ -676,7 +676,7 @@ test('live speech supports a task before any conversation exists, but invented/u
   speech(f.store)
   assert.equal(f.store.listConversationEpisodes('day').length, 0)
   const evidence = f.store.ambientTasks.batch(Date.now() + 3_000, allow, allow)
-  const plan = parseAmbientTaskPlan(output('speech:segment'), evidence, 'Jan', [])
+  const plan = parseAmbientTaskPlan(output('speech:segment'), evidence, 'Max', [])
   f.store.applyAnalyzedWorkItems({
     workdayId: 'day',
     plan,
@@ -695,13 +695,13 @@ test('microphone first-person speech and unknown ownership never impersonate the
   const evidence = f.store.ambientTasks.batch(Date.now() + 3_000, allow, allow)
   const first = evidence[0]
   assert(first)
-  assert.equal(parseAmbientTaskPlan(output('speech:unknown', first.text), evidence, 'Jan', []).proposed.length, 0)
+  assert.equal(parseAmbientTaskPlan(output('speech:unknown', first.text), evidence, 'Max', []).proposed.length, 0)
   assert.equal(parseAmbientTaskPlan(output('speech:unknown', first.text), evidence, null, []).proposed.length, 0)
   const candidate = output('speech:unknown', first.text)
   const task = candidate.proposed[0]
   assert(task)
   task.ownership = 'unknown'
-  assert.equal(parseAmbientTaskPlan(candidate, evidence, 'Jan', []).proposed.length, 0)
+  assert.equal(parseAmbientTaskPlan(candidate, evidence, 'Max', []).proposed.length, 0)
 })
 
 test('unmatched quotes, quarantined speech and offline speech do not become tasks', () => {
@@ -709,7 +709,7 @@ test('unmatched quotes, quarantined speech and offline speech do not become task
   context(f.store)
   const evidence = f.store.ambientTasks.batch(Date.now() + 31_000, allow, allow)
   assert.equal(
-    parseAmbientTaskPlan(output('screen', 'Jan heeft iets anders afgesproken.'), evidence, 'Jan', []).proposed.length,
+    parseAmbientTaskPlan(output('screen', 'Max heeft iets anders afgesproken.'), evidence, 'Max', []).proposed.length,
     0
   )
   speech(f.store, 'rejected', text, 'cross-language-short')
@@ -778,7 +778,7 @@ test('failed inference retains evidence; pause during inference prevents commit 
         await new Promise<void>((resolve) => {
           release = resolve
         })
-      return parseAmbientTaskPlan(output(), evidence, 'Jan', [])
+      return parseAmbientTaskPlan(output(), evidence, 'Max', [])
     },
     apply: (evidence) => apply(f.store, evidence),
     changed: () => {},
@@ -826,7 +826,7 @@ test('revoked source privacy during inference prevents a task and notification e
     items: () => f.store.listWorkItems(),
     analyze: async (evidence) => {
       accept = false
-      return parseAmbientTaskPlan(output(), evidence, 'Jan', [])
+      return parseAmbientTaskPlan(output(), evidence, 'Max', [])
     },
     apply: (evidence) => apply(f.store, evidence),
     changed: () => {},
@@ -847,7 +847,7 @@ test('late accepted revisions invalidate the old batch and only the exact new re
   const f = fixture()
   speech(f.store)
   const old = f.store.ambientTasks.batch(Date.now() + 3_000, allow, allow)
-  speech(f.store, 'segment', 'Jan, stuur morgen de gewijzigde offerte naar de klant.')
+  speech(f.store, 'segment', 'Max, stuur morgen de gewijzigde offerte naar de klant.')
   assert.throws(() => apply(f.store, old, output('speech:segment')), /ambient-evidence-changed/)
   f.store.ambientTasks.acknowledge(old, Date.now())
   assert.equal(f.store.ambientTasks.batch(Date.now() + 3_000, allow, allow).length, 1)
@@ -856,7 +856,7 @@ test('late accepted revisions invalidate the old batch and only the exact new re
 test('ambient completion requires exact evidence and cannot overwrite a newer user lifecycle decision', () => {
   const f = fixture()
   const item = f.store.createWorkItem('Stuur de offerte', 'Stuur de offerte naar de klant.')
-  const completed = 'Jan heeft de offerte naar de klant verstuurd.'
+  const completed = 'Max heeft de offerte naar de klant verstuurd.'
   context(f.store, 'completion', completed)
   const evidence = f.store.ambientTasks.batch(Date.now() + 31_000, allow, allow)
   const value = {
@@ -875,7 +875,7 @@ test('ambient completion requires exact evidence and cannot overwrite a newer us
       },
     ],
   }
-  const plan = parseAmbientTaskPlan(value, evidence, 'Jan', [item])
+  const plan = parseAmbientTaskPlan(value, evidence, 'Max', [item])
   assert.equal(plan.changes.length, 1)
   f.store.setWorkItemLifecycle(item.id, 'completed')
   f.store.setWorkItemLifecycle(item.id, 'open')

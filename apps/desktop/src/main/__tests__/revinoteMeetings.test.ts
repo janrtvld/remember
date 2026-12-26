@@ -15,7 +15,7 @@ const meeting = (overrides: Partial<ImportedRevinoteMeeting> = {}): ImportedRevi
   summary: 'We kozen voor de lokale integratie.',
   actionItems: [{ label: 'Werk de integratie uit', done: false }],
   durationSeconds: 1800,
-  transcript: 'Ada: Laten we dit koppelen.\nJan: Ik werk de integratie uit.',
+  transcript: 'Ada: Laten we dit koppelen.\nMax: Ik werk de integratie uit.',
   ...overrides,
 })
 

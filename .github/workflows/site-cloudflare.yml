@@ -45,7 +45,12 @@ jobs:
           PREVIEW_BRANCH: ${{ github.ref_name }}
         run: |
           preview_name="branch-$(printf '%s' "$PREVIEW_BRANCH" | sha256sum | cut -c1-12)"
-          pnpm --filter @remember/site exec cf previews deploy "$preview_name"
-          preview_url="https://${preview_name}-remember-site.jan-d4f.workers.dev"
+          preview=$(pnpm --filter @remember/site exec cf previews deploy "$preview_name")
+          preview_url=$(jq -er --arg prefix "${preview_name}-remember-site." '
+            first(.preview_urls | .. | strings
+              | sub("^https://"; "") | rtrimstr("/")
+              | select(startswith($prefix) and test("^[a-z0-9-]+[.][a-z0-9-]+[.]workers[.]dev$"))
+              | "https://" + .)
+          ' <<< "$preview")
           pnpm --filter @remember/site check:deployment "$preview_url"
           printf 'Preview: %s\n' "$preview_url" >> "$GITHUB_STEP_SUMMARY"

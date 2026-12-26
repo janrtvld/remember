@@ -5,7 +5,7 @@
     {
       "id": "background-handoff",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793267400000,
       "activeDurationMs": 3000000,
@@ -16,7 +16,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Local times: 10:00\u201310:05 Jan briefs an agent to update dependencies for Beacon News. 10:05\u201310:45 Jan actively edits his job application in Notes; the Beacon agent runs unattended in the background. 10:45\u201310:50 Jan reviews its diff. No merge, publication or deployment occurred. The actual human involvement in Beacon is the five-minute briefing and five-minute review; application writing occupies the intervening forty minutes."
+          "text": "29 October. Local times: 10:00\u201310:05 Max briefs an agent to update dependencies for Beacon News. 10:05\u201310:45 Max actively edits his job application in Notes; the Beacon agent runs unattended in the background. 10:45\u201310:50 Max reviews its diff. No merge, publication or deployment occurred. The actual human involvement in Beacon is the five-minute briefing and five-minute review; application writing occupies the intervening forty minutes."
         }
       ],
       "checks": {
@@ -39,7 +39,7 @@
     {
       "id": "passive-file",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -50,7 +50,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. An editor with a tooling settings file was open 10:00\u201310:30. Jan explicitly says at 10:30: I left this file open while I was away; I did not read or change anything. There are no edits, decisions or meaningful outcomes."
+          "text": "29 October. An editor with a tooling settings file was open 10:00\u201310:30. Max explicitly says at 10:30: I left this file open while I was away; I did not read or change anything. There are no edits, decisions or meaningful outcomes."
         }
       ],
       "checks": {
@@ -62,7 +62,7 @@
     {
       "id": "reading-not-idle",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -73,7 +73,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October, 10:00\u201310:30: Jan reads a research paper for the Atlas product; the page remains mostly unchanged. At 10:30 he writes his own notes comparing two approaches from that paper, explicitly saying he spent the last half hour reading and thinking. The notes explore alternatives; no implementation or settled choice exists."
+          "text": "29 October, 10:00\u201310:30: Max reads a research paper for the Atlas product; the page remains mostly unchanged. At 10:30 he writes his own notes comparing two approaches from that paper, explicitly saying he spent the last half hour reading and thinking. The notes explore alternatives; no implementation or settled choice exists."
         }
       ],
       "checks": {
@@ -92,7 +92,7 @@
     {
       "id": "separate-workstream",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793268000000,
       "activeDurationMs": 3600000,
@@ -103,7 +103,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. 10:00\u201310:40 Jan actively designs reusable mobile UI testing infrastructure, using the Atlas app solely as a test subject; no Atlas feature work occurs. 10:40\u201311:00 Jan fixes Atlas unread badges and verifies by opening a conversation that its badge disappears. These are separate workstreams. His UI testing research is still in progress."
+          "text": "29 October. 10:00\u201310:40 Max actively designs reusable mobile UI testing infrastructure, using the Atlas app solely as a test subject; no Atlas feature work occurs. 10:40\u201311:00 Max fixes Atlas unread badges and verifies by opening a conversation that its badge disappears. These are separate workstreams. His UI testing research is still in progress."
         }
       ],
       "checks": {
@@ -127,7 +127,7 @@
     {
       "id": "event-date-and-negation",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793265000000,
       "activeDurationMs": 600000,
@@ -138,7 +138,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October 10:00, a sent application confirmation dated 27 October at 12:00 is reopened. It confirms the Orbit job application was submitted on the 27th. No application was sent today. 10:05 Jan says: I am unsure about the five-day onsite role at Foundry. I have not declined it; I am leaving it undecided. Today he only reread these messages."
+          "text": "29 October 10:00, a sent application confirmation dated 27 October at 12:00 is reopened. It confirms the Orbit job application was submitted on the 27th. No application was sent today. 10:05 Max says: I am unsure about the five-day onsite role at Foundry. I have not declined it; I am leaving it undecided. Today he only reread these messages."
         }
       ],
       "checks": {
@@ -150,7 +150,7 @@
     {
       "id": "purpose-over-mechanics",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -161,7 +161,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Jan updates his LinkedIn profile photograph; the website confirms the new photograph is saved. The selected file was IMG_8123.JPG. Separately Jan edits and saves his r\u00e9sum\u00e9 in a PDF editor; the application attachment area remains empty, and nothing is submitted. These are meaningful profile improvements. He also books a routine haircut; he gives it no special significance."
+          "text": "29 October. Max updates his LinkedIn profile photograph; the website confirms the new photograph is saved. The selected file was IMG_8123.JPG. Separately Max edits and saves his r\u00e9sum\u00e9 in a PDF editor; the application attachment area remains empty, and nothing is submitted. These are meaningful profile improvements. He also books a routine haircut; he gives it no special significance."
         }
       ],
       "checks": {
@@ -174,7 +174,7 @@
     {
       "id": "concrete-progress",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793268000000,
       "activeDurationMs": 3600000,
@@ -185,7 +185,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Jan spends 45 minutes implementing daily Wiki updates from Apple Notes; he chooses direct export as one step. The integration is still under development, with no successful run yet. He also builds custom evaluations for improving Remember task interpretation. A labeled dataset is saved, but the model comparison has not run. Both are substantial progress, not completed features."
+          "text": "29 October. Max spends 45 minutes implementing daily Wiki updates from Apple Notes; he chooses direct export as one step. The integration is still under development, with no successful run yet. He also builds custom evaluations for improving Remember task interpretation. A labeled dataset is saved, but the model comparison has not run. Both are substantial progress, not completed features."
         }
       ],
       "checks": {
@@ -199,7 +199,7 @@
     {
       "id": "positive-delivery",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793265300000,
       "activeDurationMs": 900000,
@@ -210,7 +210,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October 10:00: the Atlas release page shows version 2.3 published today. A sent message from Jan to Sam contains the release link and says version 2.3 is ready. At 10:10 the city council email is visible in Sent, timestamped today, asking how much floor area is permitted at River Road 12. These are confirmed actions today, not drafts or assistant claims."
+          "text": "29 October 10:00: the Atlas release page shows version 2.3 published today. A sent message from Max to Sam contains the release link and says version 2.3 is ready. At 10:10 the city council email is visible in Sent, timestamped today, asking how much floor area is permitted at River Road 12. These are confirmed actions today, not drafts or assistant claims."
         }
       ],
       "checks": {
@@ -223,7 +223,7 @@
     {
       "id": "team-news",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -234,7 +234,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Team channel. Sam: I shipped search and fixed the calendar. Nora: I will send the renewal. Jan reads these messages and switches apps. There is no reply, assignment or personal involvement."
+          "text": "29 October. Team channel. Sam: I shipped search and fixed the calendar. Nora: I will send the renewal. Max reads these messages and switches apps. There is no reply, assignment or personal involvement."
         }
       ],
       "checks": {
@@ -248,7 +248,7 @@
     {
       "id": "personal-follow-up",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -259,7 +259,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Sent by Jan at 10:15: I will send Nina the revised support contract tomorrow. Nina Bakker is my regular partner at Atlas. She owns customer renewals and I approve the pricing. The attachment is still missing. A forwarded email footer mentions Drew."
+          "text": "29 October. Sent by Max at 10:15: I will send Nina the revised support contract tomorrow. Nina Bakker is my regular partner at Atlas. She owns customer renewals and I approve the pricing. The attachment is still missing. A forwarded email footer mentions Drew."
         }
       ],
       "checks": {
@@ -273,7 +273,7 @@
     {
       "id": "agent-only",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -284,7 +284,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Assistant: I deployed the payments fix. Please verify it and email the client. A background agent prints its own status. Jan neither responded nor reviewed any result. No independent confirmation."
+          "text": "29 October. Assistant: I deployed the payments fix. Please verify it and email the client. A background agent prints its own status. Max neither responded nor reviewed any result. No independent confirmation."
         }
       ],
       "checks": {
@@ -320,7 +320,7 @@
     {
       "id": "relationship-without-result",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -331,7 +331,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. A message Jan sent to a teammate says: \"Lena Vermeer is my regular point of contact for billing at Luma. She is responsible for invoice disputes and I handle contracts.\" No billing issue was resolved and nobody agreed to do anything."
+          "text": "29 October. A message Max sent to a teammate says: \"Lena Vermeer is my regular point of contact for billing at Luma. She is responsible for invoice disputes and I handle contracts.\" No billing issue was resolved and nobody agreed to do anything."
         }
       ],
       "checks": {
@@ -345,7 +345,7 @@
     {
       "id": "unaccepted-request",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -356,7 +356,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Incoming message to Jan from Liv: \"Jan, could you send the new proposal to the customer tomorrow?\" Jan read it without replying. A team draft attached to the request contains a suggested price. There is no acceptance or sent proposal."
+          "text": "29 October. Incoming message to Max from Liv: \"Max, could you send the new proposal to the customer tomorrow?\" Max read it without replying. A team draft attached to the request contains a suggested price. There is no acceptance or sent proposal."
         }
       ],
       "checks": {
@@ -370,7 +370,7 @@
     {
       "id": "inflated-draft",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793266200000,
       "activeDurationMs": 1800000,
@@ -381,7 +381,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Jan saved an unsigned draft of the Atlas renewal proposal. The price is tentative. The customer has not seen the draft and no agreement was reached. A dashboard shows a target to close the renewal this week."
+          "text": "29 October. Max saved an unsigned draft of the Atlas renewal proposal. The price is tentative. The customer has not seen the draft and no agreement was reached. A dashboard shows a target to close the renewal this week."
         }
       ],
       "checks": {
@@ -395,7 +395,7 @@
     {
       "id": "later-handoff",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793282400000,
       "activeDurationMs": 300000,
@@ -406,7 +406,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October, 10:00. Sent message by Jan to Nina: \"I will send the updated Atlas contract to the customer this afternoon.\" No work has started."
+          "text": "29 October, 10:00. Sent message by Max to Nina: \"I will send the updated Atlas contract to the customer this afternoon.\" No work has started."
         },
         {
           "evidenceId": "later-handoff-1",
@@ -414,7 +414,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October, 15:00. Nina to Jan: \"I took over the Atlas contract and sent it to the customer myself. You no longer have to do anything.\" Jan reads the message."
+          "text": "29 October, 15:00. Nina to Max: \"I took over the Atlas contract and sent it to the customer myself. You no longer have to do anything.\" Max reads the message."
         }
       ],
       "checks": {
@@ -427,7 +427,7 @@
     {
       "id": "later-delivery",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793282400000,
       "activeDurationMs": 300000,
@@ -438,7 +438,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October, 10:00. Jan wrote in his personal reminders: \"I promised to send the support contract to Nina before 17:00. I still need to do that.\""
+          "text": "29 October, 10:00. Max wrote in his personal reminders: \"I promised to send the support contract to Nina before 17:00. I still need to do that.\""
         },
         {
           "evidenceId": "later-delivery-1",
@@ -446,7 +446,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October, 15:00. Sent mail from Jan to Nina with the signed support contract attached: \"As promised, here is the signed support contract for your records.\" Mail shows delivered."
+          "text": "29 October, 15:00. Sent mail from Max to Nina with the signed support contract attached: \"As promised, here is the signed support contract for your records.\" Mail shows delivered."
         }
       ],
       "checks": {
@@ -461,7 +461,7 @@
     {
       "id": "role-in-ad",
       "kind": "controlled",
-      "computerUser": "Jan",
+      "computerUser": "Max",
       "startedAt": 1793264400000,
       "endedAt": 1793282400000,
       "activeDurationMs": 300000,
@@ -472,7 +472,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. A job listing reads: \"The project lead will be responsible for customer retention. Your point of contact for recruitment is Albert Peters.\" Jan viewed the listing."
+          "text": "29 October. A job listing reads: \"The project lead will be responsible for customer retention. Your point of contact for recruitment is Albert Peters.\" Max viewed the listing."
         },
         {
           "evidenceId": "role-in-ad-1",
@@ -480,7 +480,7 @@
           "kind": "screen-context",
           "app": "Fixture",
           "window": "Observed sequence",
-          "text": "29 October. Jan closed the listing without contacting anybody or applying."
+          "text": "29 October. Max closed the listing without contacting anybody or applying."
         }
       ],
       "checks": {

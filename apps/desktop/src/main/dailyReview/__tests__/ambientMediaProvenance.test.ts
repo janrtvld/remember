@@ -11,7 +11,7 @@ const cleanup: Array<() => void> = []
 afterEach(() => {
   for (const close of cleanup.splice(0).reverse()) close()
 })
-const text = 'Jan, kun jij morgen de offerte opsturen naar de klant?'
+const text = 'Max, kun jij morgen de offerte opsturen naar de klant?'
 const at = Date.now()
 
 function fixture() {
@@ -141,7 +141,7 @@ test('an active call does not override mixed playback, while independent screen 
     {
       id: 'assignment',
       timestamp: at,
-      text: 'Aan: Jan. Graag morgen de offerte naar de klant sturen.',
+      text: 'Aan: Max. Graag morgen de offerte naar de klant sturen.',
       appName: 'Mail',
       windowTitle: 'Offerte',
       textSource: 'accessibility',

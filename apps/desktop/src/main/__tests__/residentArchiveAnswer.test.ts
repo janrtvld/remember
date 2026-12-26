@@ -70,7 +70,7 @@ test('publishes only canonical time and an exact source quote, with no model pro
   assert.ok(result.text.includes('Could we compare the two drawings?'))
   assert.ok(!result.text.includes(record.id))
   assert.deepEqual(result.receipt.sourceIds, [record.id])
-  await assert.rejects(ledger.answer({ ...selection(), answer: 'Jan met Sam.' }, signal()), /invalid-selection/)
+  await assert.rejects(ledger.answer({ ...selection(), answer: 'Max met Sam.' }, signal()), /invalid-selection/)
 })
 
 test('complete empty results produce truthful absence and reject invented selections', async () => {
@@ -99,7 +99,7 @@ test('rejects source IDs outside retrieval and paraphrases with unsupported part
     /source-not-retrieved/
   )
   await assert.rejects(
-    ledger.answer({ date, selections: [{ id: record.id, quote: 'Jan met Sam.' }] }, signal()),
+    ledger.answer({ date, selections: [{ id: record.id, quote: 'Max met Sam.' }] }, signal()),
     /quote-not-in-source/
   )
   await assert.rejects(

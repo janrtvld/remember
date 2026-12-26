@@ -138,7 +138,6 @@ export function buildFinalPrompt(
   durableWorkItems: PromptWorkItem[],
   userName: string | null = null,
   userActivity: UserActivityPatterns | null = null,
-  guidance = '',
   peopleEvidence: ReturnType<typeof relationshipPassages> = []
 ) {
   const memoryLanguage = language === 'nl' ? 'Dutch' : 'English'
@@ -244,7 +243,6 @@ Summary is a single concise description of what materially changed in the page. 
 The application owns page placement and Auto or Suggest routing. Always set suggestedSpaceId to null. Never copy a page into another space or infer a destination from its content.
 Each wiki_pages entry identifies its space and maintenance mode. editContext identifies the current editor and any user or external edits made after Remember's last rewrite. Treat those edits as deliberate input. Preserve their intent unless newer evidence clearly makes them incorrect or obsolete. Remember may still rewrite the page when durable evidence warrants it, but it must reconcile the human change rather than silently reason from an older version.
 rewriteAllowed is an application-enforced safety boundary. Never return a knowledge suggestion for an existing page where rewriteAllowed is false. Its identity is present only to prevent duplicate pages; its complete body is intentionally unavailable for this run.
-${guidance}
 This is a useful personal memory, not a forensic audit. Prefer omission when importance or completion is uncertain.
 
 <workday_session>

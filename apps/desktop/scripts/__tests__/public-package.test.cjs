@@ -78,9 +78,9 @@ test('private configuration, credentials, captures and source maps fail public v
 
 test('private values inside ordinary bundled code and resource files cannot ship', async (t) => {
   for (const content of [
-    'const project = "/Users/jan/Developer/example"',
-    'const project = "\\/Users\\/jan\\/Developer\\/example"',
-    'const email = "jan@pionyr.nl"',
+    'const project = "/Users/synthetic/Developer/example"',
+    'const project = "\\/Users\\/synthetic\\/Developer\\/example"',
+    'const email = "reviewer@example.invalid"',
     `const key = "sk-proj-${'s'.repeat(40)}"`,
     `const key = "prefix-sk-proj-${'s'.repeat(40)}"`,
     `const key = "sk-svcacct-${'s'.repeat(40)}"`,
@@ -100,7 +100,7 @@ test('private values inside ordinary bundled code and resource files cannot ship
   mkdirSync(path.join(resource.resources, 'web'), { recursive: true })
   writeFileSync(
     path.join(resource.resources, 'web', 'page.html'),
-    `${'x'.repeat(1024 * 1024 - 5)}/Users/jan/Developer/private`
+    `${'x'.repeat(1024 * 1024 - 5)}/Users/synthetic/Developer/private`
   )
   assert.throws(() => verifyPublicPackage(resource.app, version), /private-content:private-home-path:web\/page.html/)
 })

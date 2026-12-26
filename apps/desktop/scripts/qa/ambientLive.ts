@@ -77,8 +77,8 @@ export async function ambientLiveQa(options: {
     await delay(250)
   }
   const wav = join(directory, 'ambient-live-speech.aiff')
-  const assignment =
-    'Jan, wil jij nu de bevestiging over de paarse fiets naar de klant sturen? Dit moet vandaag nog gebeuren, anders missen we de afspraak.'
+  const name = 'Max'
+  const assignment = `${name}, wil jij nu de bevestiging over de paarse fiets naar de klant sturen? Dit moet vandaag nog gebeuren, anders missen we de afspraak.`
   const filler =
     'We bespreken ondertussen rustig het ontwerp van het product. De achtergrond is wit en de tekst staat duidelijk in beeld. Er zijn geen andere afspraken of acties.'
   const spoken = `${assignment} ${Array.from({ length: 10 }, () => filler).join(' ')}`
@@ -124,7 +124,7 @@ export async function ambientLiveQa(options: {
           taskLatencyMs: taskAt - startedAt,
           captureStillRunning: true,
           boundary:
-            'Synthetic Dutch speech played over actual system output, real native audio capture and local Parakeet, live Codex inference using existing provider authentication in place, production policy/SQLite/renderer. This does not establish recognition of Jan’s own voice or natural-room accuracy.',
+            'Synthetic Dutch speech played over actual system output, real native audio capture and local Parakeet, live Codex inference using existing provider authentication in place, production policy/SQLite/renderer. This does not establish speaker recognition or natural-room accuracy.',
         },
         null,
         2

@@ -16,7 +16,7 @@ function at(time: string, overrides: Partial<DailyReviewContextMoment> = {}): Da
     appName: 'Google Chrome',
     bundleId: 'com.google.Chrome',
     windowTitle: 'Weekly sync - Google Meet',
-    text: '2 participants\nJan (You), participant\nMaya Chen, participant, microphone on\nLeave call',
+    text: '2 participants\nMax (You), participant\nMaya Chen, participant, microphone on\nLeave call',
     textSource: 'accessibility',
     trigger: 'content-change',
     monitorName: '',
@@ -43,7 +43,7 @@ describe('resolveOtherParticipantName', () => {
 
   it('rejects group calls and ambiguous participant lists', () => {
     const group = at('10:05', {
-      text: '3 participants\nJan (You), participant\nMaya Chen, participant\nLuis, participant\nLeave call',
+      text: '3 participants\nMax (You), participant\nMaya Chen, participant\nLuis, participant\nLeave call',
     })
     const ambiguous = at('10:06', {
       text: '2 participants\nMaya Chen, participant\nLuis, participant\nLeave call',
@@ -74,7 +74,7 @@ describe('resolveOtherParticipantName', () => {
     )
     assert.equal(
       resolveOtherParticipantName(dayStartedAt, conversation, [
-        at('10:05', { text: '2 participants\nJan (You), participant\nMaya Chen, participant\nMute notifications' }),
+        at('10:05', { text: '2 participants\nMax (You), participant\nMaya Chen, participant\nMute notifications' }),
       ]),
       null
     )

@@ -680,7 +680,7 @@ export async function livingSpacesQa(options: {
         spaceId: 'personal',
         slug: page.slug,
         title: page.title,
-        content: `${page.content}\n\nBijdrage Jan: geen send record gevonden.`,
+        content: `${page.content}\n\nBijdrage Max: geen send record gevonden.`,
         expectedRevision: page.revision,
       }),
     page
@@ -700,7 +700,7 @@ export async function livingSpacesQa(options: {
   )
   const contributions = work({ action: 'changes', cursor: baseline.cursor })
   const current: WikiPage = contributions.pages.find((item: WikiPage) => item.slug === page.slug)
-  assert(current.content.includes('Bijdrage Jan'))
+  assert(current.content.includes('Bijdrage Max'))
   assert(
     contributions.contributions.some(
       (entry: { slug: string; revisions: { actor: string }[] }) =>
@@ -714,7 +714,7 @@ export async function livingSpacesQa(options: {
     before: 'Controleer het verzendbewijs.',
     after: 'Onderzoek de aanmaak en targeting; de provider is nog niet bewezen als oorzaak.',
     client: 'claude',
-    summary: 'Bijdrage Jan verwerkt; volgende stap aangescherpt',
+    summary: 'Bijdrage Max verwerkt; volgende stap aangescherpt',
   })
   options.checks.push(
     'Native CLI creates once by source, sees a renderer contribution, rejects stale writes and accepts a second client patch'
@@ -723,7 +723,7 @@ export async function livingSpacesQa(options: {
     `${await target.evaluate(() => location.origin)}/wiki/page/?space=personal&slug=${encodeURIComponent(page.slug)}`
   )
   const editor = await visibleEditor(target)
-  await editor.getByText('Bijdrage Jan: geen send record gevonden.', { exact: true }).waitFor()
+  await editor.getByText('Bijdrage Max: geen send record gevonden.', { exact: true }).waitFor()
   await editor
     .getByText('Onderzoek de aanmaak en targeting; de provider is nog niet bewezen als oorzaak.', { exact: true })
     .waitFor()

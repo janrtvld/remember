@@ -2,8 +2,6 @@
 
 Tasks should represent finite, meaningful outcomes that the person wants preserved across context changes. Related outstanding steps belong in the description. A shared company or project does not make two distinct outcomes the same task.
 
-This iteration follows the October 29 review: 27 verdicts and one additional note. The raw personal archive and review labels remain outside the repository. The controlled fixtures encode the feedback without treating ambiguous or unreviewed decisions as ground truth.
-
 ## Behaviour
 
 - Group an application's supported remaining video, answers, and references into the application task.
@@ -30,7 +28,7 @@ Omit `--live` to materialize inputs without contacting a model or reading the in
 
 Day mode uses the same `dayAnalysisPrompts.ts` shard and synthesis functions, structured schemas, and parsers as production. Ambient mode uses the production ambient prompt and parser. A prompt-builder extraction made this possible without loading Electron or replacing production behaviour with an evaluation-only prompt.
 
-`--baseline` is a local comparison against the pre-change prompt snapshots in `.qa/task-quality`; it requires those snapshots. Both sides of the real-context policy comparison used the same schema. That is a policy comparison, not an exact recreation of the previously installed application.
+`--baseline` is a local comparison against the pre-change prompt snapshots in `.qa/task-quality`; it requires those snapshots.
 
 The scorer checks task count, required outcome/step patterns, stable IDs, explicit refinement, source IDs, and absence of unsupported lifecycle changes. Pattern checks are useful regressions, not a general semantic oracle. Inspect the output before claiming a quality improvement. `reviewOnly` corpora do not receive automatic quality pass/fail results.
 
@@ -48,16 +46,4 @@ Configured model: `gpt-5.6-sol`, medium effort.
 
 The final explicit-refinement contract passed 3/3 targeted cases in both `outcome-refinement-ambient` and `outcome-refinement-day`, including stable ID reuse, explicit outcome refinement, and user-written title protection.
 
-Real-context policy comparisons used five selected sets of original captured screen records from before task creation. Those private sources and outputs remain local and are not included in this repository. The comparison improved application-level framing and suppressed an unwanted review request while retaining a useful profile-update task. One active drafting window was insufficient to score the desired application outcome and was not counted as a success. Additional unlabelled outputs were not scored.
-
-Published controlled fixtures fictionalize names and identifiers. Development scores describe the locally frozen versions; the publish runs explicitly validate the fictionalized fixtures.
-
-These results support a narrower improvement in outcome granularity and external-backlog filtering. They do not establish production-wide accuracy, full recall, or performance on new users. All feedback-derived cases are development/validation data; no independently authored blind holdout is claimed.
-
-## Mechanical validation
-
-The daily-review suite passed all 673 tests, including a new parser → SQLite → restart check for outcome refinement and preservation of user edits, existing title-stability checks, and prompt-budget tests.
-
-The isolated Electron ambient task scenario passed native source parsing, SDK fixture transport, task creation, exact source linking, notification opening, restart, repeated-evidence deduplication, and non-replayed notifications/offers. The initial fixture used Remember's own bundle prefix and was correctly rejected as derived output; its external test identity was corrected without changing that production filter. A shorter runtime path avoids the macOS socket limit.
-
-Native proof: `/private/tmp/rtq/runs/2026-10-29T13-57-47.656Z/report.json` and `ambient-proof.json`. This uses synthetic capture and deterministic model output, not physical capture or live-model quality. The final field-only refinement change is additionally covered by the parser/store tests and live model cases. No installed application was replaced by this work.
+Controlled examples measure the listed behaviors only. They do not establish accuracy on new data.

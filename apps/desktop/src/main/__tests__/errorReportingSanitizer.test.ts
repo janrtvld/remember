@@ -9,7 +9,7 @@ import {
 
 test('sanitizeDiagnosticText removes credentials, identities, home paths, and URL queries', () => {
   const sanitized = sanitizeDiagnosticText(
-    'Bearer secret-token jan@example.com /Users/jan/Documents/day.txt https://example.com/path?token=secret'
+    'Bearer secret-token tester@example.com /Users/synthetic/Documents/day.txt https://example.com/path?token=secret'
   )
   assert.equal(sanitized, 'Bearer [redacted] [email] ~/Documents/day.txt https://example.com/path?[redacted]')
 })
@@ -17,15 +17,15 @@ test('sanitizeDiagnosticText removes credentials, identities, home paths, and UR
 test('sanitizeSentryEvent keeps only the debugging fields we explicitly allow', () => {
   const sanitized = sanitizeSentryEvent({
     event_id: 'event-id',
-    message: 'Failed for jan@example.com',
-    user: { email: 'jan@example.com' },
+    message: 'Failed for tester@example.com',
+    user: { email: 'tester@example.com' },
     request: { url: 'https://remember.computer/day?private=1' },
     breadcrumbs: [{ message: 'private click' }],
     tags: { app_area: 'day-report', secret_tag: 'private' },
-    contexts: { device: { name: 'Jans MacBook' } },
+    contexts: { device: { name: 'Test MacBook' } },
     extra: {
       prompt: 'private prompt',
-      diagnostics: { attempt: 2, stdout_bytes: 123, working_directory: '/Users/jan/private' },
+      diagnostics: { attempt: 2, stdout_bytes: 123, working_directory: '/Users/synthetic/private' },
     },
     debug_meta: {
       images: [
@@ -41,7 +41,7 @@ test('sanitizeSentryEvent keeps only the debugging fields we explicitly allow', 
       values: [
         {
           type: 'Error',
-          value: 'Bad file /Users/jan/private.txt',
+          value: 'Bad file /Users/synthetic/private.txt',
           stacktrace: {
             frames: [
               {
@@ -75,7 +75,7 @@ test('sanitizeSentryEvent keeps only the debugging fields we explicitly allow', 
   assert.equal(sanitized.breadcrumbs, undefined)
   assert.equal(sanitized.contexts, undefined)
   assert.equal(sanitized.exception?.values?.[0]?.value, 'Error')
-  assert.doesNotMatch(JSON.stringify(sanitized), /private|jan@example\.com/)
+  assert.doesNotMatch(JSON.stringify(sanitized), /private|tester@example\.com/)
   assert.deepEqual(sanitized.exception?.values?.[0]?.stacktrace?.frames?.[0], {
     filename: 'app.asar/out/main/index.js',
     function: 'refreshDay',
@@ -86,12 +86,13 @@ test('sanitizeSentryEvent keeps only the debugging fields we explicitly allow', 
 })
 
 test('privacySafeError retains sanitized code locations but replaces the original message', () => {
-  const original = new Error('Prompt contained jan@example.com')
-  original.stack = 'Error: Prompt contained jan@example.com\n    at refreshDay (/Users/jan/project/index.ts:42:1)'
+  const original = new Error('Prompt contained tester@example.com')
+  original.stack =
+    'Error: Prompt contained tester@example.com\n    at refreshDay (/Users/synthetic/project/index.ts:42:1)'
   const safe = privacySafeError(original, 'agent-invalid-response')
   assert.match(safe.stack ?? '', /^Error: agent-invalid-response/)
   assert.match(safe.stack ?? '', /~\/project\/index.ts:42:1/)
-  assert.doesNotMatch(safe.stack ?? '', /jan@example\.com/)
+  assert.doesNotMatch(safe.stack ?? '', /tester@example\.com/)
 })
 
 test('normalizeRendererErrorReport rejects unknown payloads and sanitizes accepted reports', () => {
@@ -100,8 +101,8 @@ test('normalizeRendererErrorReport rejects unknown payloads and sanitizes accept
     normalizeRendererErrorReport({
       source: 'error',
       name: 'TypeError',
-      message: 'Failed for jan@example.com',
-      stack: 'TypeError: Failed\n at run (/Users/jan/app.js:1:1)',
+      message: 'Failed for tester@example.com',
+      stack: 'TypeError: Failed\n at run (/Users/synthetic/app.js:1:1)',
     }),
     {
       source: 'error',

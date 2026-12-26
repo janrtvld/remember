@@ -11,7 +11,6 @@
     "dev": "turbo run dev --filter=@remember/web",
     "dev:desktop": "turbo run dev --filter=@remember/web --filter=@remember/desktop",
     "dev:site": "turbo run dev --filter=@remember/site",
-    "review": "pnpm --filter @remember/desktop exec tsx scripts/review/start.ts",
     "qa:electron": "pnpm --filter @remember/desktop exec tsx scripts/qa/run.ts",
     "qa:audio": "pnpm qa:electron audio",
     "build": "turbo run build --filter=@remember/web --filter=@remember/desktop",

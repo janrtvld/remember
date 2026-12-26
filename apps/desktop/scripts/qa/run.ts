@@ -263,6 +263,11 @@ function snapshotDesktop() {
       '--ambient-live requires --live and an existing absolute REMEMBER_QA_CODEX_HOME; credentials are used in place'
     )
     useExistingQaCodexHome(desktopDirectory, providerHome)
+    // Keep the synthetic speaker and recipient independent of the host account.
+    writeFileSync(
+      join(desktopDirectory, 'src/main/userName.ts'),
+      "export async function getUserName() { return 'Max' }\n"
+    )
   }
   if (mode === 'dictation') {
     const sharedCapture = process.argv.includes('--shared-capture')

@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { ElectronApplication, Page } from 'playwright-core'
 
 const title = 'Confirm ambient lifecycle'
-const text = 'Sent by Jan: I will confirm the ambient lifecycle result tomorrow. QA ambient commitment.'
+const text = 'Sent by Max: I will confirm the ambient lifecycle result tomorrow. QA ambient commitment.'
 const nextCommitment = `${text} This is a new confirmation for a separate client delivery.`
 
 type CapturedTaskSource = { workdayId: string; sourceId: string; observedAt: number }

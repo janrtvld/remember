@@ -80,7 +80,7 @@ describe('Revinote transcript presentation', () => {
           startedAt,
           moments: [
             { ...moment, id: 'revinote:other', transcript: 'Unrelated conversation.' },
-            { ...moment, id: 'revinote:requested', transcript: '[Jan]: Dit gesprek.' },
+            { ...moment, id: 'revinote:requested', transcript: '[Max]: Dit gesprek.' },
           ],
         },
         {
@@ -92,14 +92,14 @@ describe('Revinote transcript presentation', () => {
           endTime: '14:00',
         }
       ),
-      [{ id: 'revinote:requested:0', label: 'Jan', text: 'Dit gesprek.' }]
+      [{ id: 'revinote:requested:0', label: 'Max', text: 'Dit gesprek.' }]
     )
   })
 
   it('turns bracketed speakers into regular transcript labels', () => {
-    assert.deepEqual(revinoteTranscriptTurns('[Ada]: Laten we dit koppelen.\n\n[Jan]: Ik werk het uit.'), [
+    assert.deepEqual(revinoteTranscriptTurns('[Ada]: Laten we dit koppelen.\n\n[Max]: Ik werk het uit.'), [
       { label: 'Ada', text: 'Laten we dit koppelen.' },
-      { label: 'Jan', text: 'Ik werk het uit.' },
+      { label: 'Max', text: 'Ik werk het uit.' },
     ])
   })
 

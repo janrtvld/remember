@@ -6,8 +6,6 @@ import { AMBIENT_TASK_SCHEMA, parseAmbientTaskPlan } from './ambientTaskPolicy'
 import { AMBIENT_TASK_SYSTEM_PROMPT, ambientTaskPrompt } from './ambientTaskPrompt'
 import type { AmbientEvidence } from './ambientTaskStore'
 import { runAgentReliably } from './analyzer'
-import { reviewGuidance } from './dayFeedback'
-import { dailyReviewDirectory } from './evidenceRepository'
 
 export async function analyzeAmbientTasks(
   evidence: AmbientEvidence[],
@@ -27,9 +25,7 @@ export async function analyzeAmbientTasks(
       signal,
       toolsDisabled: true,
       schema: AMBIENT_TASK_SCHEMA,
-      systemPrompt: [AMBIENT_TASK_SYSTEM_PROMPT, reviewGuidance(dailyReviewDirectory(), 'task')]
-        .filter(Boolean)
-        .join('\n'),
+      systemPrompt: AMBIENT_TASK_SYSTEM_PROMPT,
       prompt: ambientTaskPrompt(evidence, items, userName, language),
       parseOutput: {
         claude: (output) => parse(parseClaudeResponse(output)),

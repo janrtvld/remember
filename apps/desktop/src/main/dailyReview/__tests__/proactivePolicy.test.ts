@@ -270,7 +270,7 @@ test('source and conversation projection redact credentials and strip URL querie
 })
 
 test('existing Task support keeps a real named request and rejects an unknown first-person speaker', () => {
-  const speechText = 'Jan, kun jij de route-handler nalopen?'
+  const speechText = 'Max, kun jij de route-handler nalopen?'
   const speech = source({
     kind: 'speech',
     evidenceId: 'speech:screen',
@@ -304,19 +304,19 @@ test('existing Task support keeps a real named request and rejects an unknown fi
     initiative: { kind: 'silent', text: '', topicKey: '', sourceIds: [], supportingQuotes: [] },
   }
   assert.equal(
-    parseProactivePlan(candidate, input({ evidence: [speech], userName: 'Jan' })).taskPlan.proposed.length,
+    parseProactivePlan(candidate, input({ evidence: [speech], userName: 'Max' })).taskPlan.proposed.length,
     1
   )
   const firstPerson = 'Ik zal de route-handler nalopen.'
   const unowned = { ...candidate, proposed: [{ ...proposal, evidenceQuote: firstPerson }] }
   assert.equal(
-    parseProactivePlan(unowned, input({ evidence: [{ ...speech, text: firstPerson }], userName: 'Jan' })).taskPlan
+    parseProactivePlan(unowned, input({ evidence: [{ ...speech, text: firstPerson }], userName: 'Max' })).taskPlan
       .proposed.length,
     0
   )
   const playback = { ...speech, provenance: { ...speech.provenance, mediaPlayback: 'recorded' as const } }
   assert.equal(
-    parseProactivePlan(candidate, input({ evidence: [playback], userName: 'Jan' })).taskPlan.proposed.length,
+    parseProactivePlan(candidate, input({ evidence: [playback], userName: 'Max' })).taskPlan.proposed.length,
     0
   )
 })
@@ -602,7 +602,7 @@ test('a current Day with no Tasks supports a concrete conversational offer', () 
   const source = context.evidence[0]
   assert(source)
   source.text = JSON.stringify({
-    day: { summary: 'Jan vergelijkt drie films voor een filmavond met vrienden.' },
+    day: { summary: 'Max vergelijkt drie films voor een filmavond met vrienden.' },
     tasks: [],
   })
   context.locale = 'en'
@@ -621,7 +621,7 @@ test('a current Day with no Tasks supports a concrete conversational offer', () 
     taskIds: [],
     topicKey: 'Filmavond keuze',
     supportingQuotes: [
-      { sourceId: source.evidenceId, quote: 'Jan vergelijkt drie films voor een filmavond met vrienden.' },
+      { sourceId: source.evidenceId, quote: 'Max vergelijkt drie films voor een filmavond met vrienden.' },
     ],
   }
   const parsed = parseProactivePlan(plan, context)

@@ -13,10 +13,10 @@ const explicitText = 'qa-proactive-explicit: reply with the synthetic confirmati
 const explicitAnswer = 'Synthetic explicit reply verified.'
 const dayTaskTitle = 'Write an application introduction using Atlas project experience'
 const dayFact =
-  'In project Atlas, Jan built a TypeScript scheduling interface and reduced manual planning steps from six to two.'
-const daySummary = `Jan is preparing an engineering application. ${dayFact} The application introduction is still unwritten.`
+  'In project Atlas, Max built a TypeScript scheduling interface and reduced manual planning steps from six to two.'
+const daySummary = `Max is preparing an engineering application. ${dayFact} The application introduction is still unwritten.`
 const liveReviewSummary =
-  'Jan is preparing an engineering application. The application introduction is still unwritten.'
+  'Max is preparing an engineering application. The application introduction is still unwritten.'
 const dayInitiative =
   'Draft opening: “In Atlas, I built a TypeScript scheduling interface that reduced manual planning from six steps to two. I would bring that same focus on practical improvements to this engineering role.”'
 const dayQuestion = 'Shorten that draft to one sentence, using only what you already said.'
@@ -24,9 +24,9 @@ const dayAnswer =
   'In Atlas, I built a TypeScript scheduling interface that reduced manual planning from six steps to two.'
 
 const invitationContext =
-  'Jan denkt aan een filmavond thuis met zes buren. Hij wil popcorn en weinig gedoe. Er is nog geen datum gekozen. Hij weet nog niet goed hoe hij hen zal uitnodigen.'
+  'Max denkt aan een filmavond thuis met zes buren. Hij wil popcorn en weinig gedoe. Er is nog geen datum gekozen. Hij weet nog niet goed hoe hij hen zal uitnodigen.'
 const filmContext =
-  'Voor de filmavond thuis met zes buren zoekt Jan een luchtige film. Hij wil geen horror en heeft nog geen film gekozen.'
+  'Voor de filmavond thuis met zes buren zoekt Max een luchtige film. Hij wil geen horror en heeft nog geen film gekozen.'
 const invitationOffer = 'Leuk, zo’n filmavond met de buren. Zal ik een kort uitnodigingsberichtje voor je maken?'
 const filmOffer = 'Voor zo’n ontspannen avond past iets luchtigs. Zal ik drie films zonder horror voor je uitzoeken?'
 const invitationDraft =
@@ -954,7 +954,7 @@ async function proactiveDayReviewQa(
       {
         id: taskId,
         title: dayTaskTitle,
-        description: `I, Jan, have committed to writing and sending this application introduction before the recorded deadline. I still need the opening paragraph. ${dayFact} The introduction should explain that project result in the first person.`,
+        description: `I, Max, have committed to writing and sending this application introduction before the recorded deadline. I still need the opening paragraph. ${dayFact} The introduction should explain that project result in the first person.`,
         dueAt,
       }
     )

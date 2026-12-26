@@ -4,5 +4,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "electron.vite.config.ts", "scripts/qa", "scripts/review", "scripts/continuityRelay.ts"]
+  "include": ["src", "electron.vite.config.ts", "scripts/qa", "scripts/continuityRelay.ts"]
 }

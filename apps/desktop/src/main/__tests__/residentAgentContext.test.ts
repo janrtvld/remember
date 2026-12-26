@@ -109,7 +109,7 @@ test('live speech task identity reaches chat context, while deleted or revised a
     hasTaskSources: () => true,
     taskSourceIds: () => ['speech-source'],
     taskEvidence: () =>
-      deleted ? [] : [{ kind: 'speech' as const, text: 'Jan will send the plan', evidenceId: 'audio-1' }],
+      deleted ? [] : [{ kind: 'speech' as const, text: 'Max will send the plan', evidenceId: 'audio-1' }],
   }
   const input = {
     capture: {
@@ -254,7 +254,7 @@ test('short replies receive only current source-valid offers with exact task ide
     provenance: {
       hasTaskSources: () => true,
       taskSourceIds: () => ['s'],
-      taskEvidence: () => (deleted ? [] : [{ kind: 'speech', text: 'Jan prepares the plan' }]),
+      taskEvidence: () => (deleted ? [] : [{ kind: 'speech', text: 'Max prepares the plan' }]),
     },
     suggestions: [
       {
@@ -271,7 +271,7 @@ test('short replies receive only current source-valid offers with exact task ide
         ? null
         : excluded
           ? { kind: 'context', text: 'private', bundleId: 'com.private' }
-          : { kind: 'speech', text: 'Jan prepares the plan' },
+          : { kind: 'speech', text: 'Max prepares the plan' },
   }
   const read = () => JSON.parse(residentAgentContext(input)).recentTaskSuggestions
   assert.equal(read()[0]?.taskId, 'offer-task')

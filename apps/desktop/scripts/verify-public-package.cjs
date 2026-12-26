@@ -37,9 +37,14 @@ function assertPublicPath(name) {
 
 function assertPublicContent(name, buffer) {
   const text = buffer.toString('utf8').replaceAll('\\/', '/').replaceAll('\\n', '\n')
+  // Bundled tools include CI build paths and example home paths. License
+  // files contain attribution addresses. Application code has neither exemption.
+  const application = name.startsWith('out/') || name.startsWith('web/') || name === 'package.json'
+  const homePath = application
+    ? /\/Users\/[a-z0-9._-]+(?:\/|[\\"'\s]|$)/i
+    : /\/Users\/(?!(?:Shared|runner|me)\b)[a-z0-9._-]+(?:\/|[\\"'\s]|$)/i
   const rules = [
-    ['private-home-path', /\/Users\/jan(?:\/|[\\"'\s]|$)/i],
-    ['private-account-email', /\bjan@(?:pionyr\.nl|example\.com)\b/i],
+    ['private-home-path', homePath],
     ['private-key', /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----\s+[A-Za-z0-9+/=\r\n]{80,}/],
     // Extended OpenAI families use whole-token boundaries to exclude adjacent public prefix constants.
     [
@@ -52,6 +57,13 @@ function assertPublicContent(name, buffer) {
     ],
     ['inline-source-map', /sourceMappingURL=data:application\/json[^\r\n,]*;base64,[A-Za-z0-9+/=]{80,}/],
   ]
+  if (application) {
+    // The crash reporting DSN and public support mailbox are intentional.
+    rules.push([
+      'private-account-email',
+      /(?<![\w.+-])(?!(?:support@remember\.computer|[a-f0-9]{32}@o\d+\.ingest(?:\.[a-z]+)?\.sentry\.io)\b)[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b/i,
+    ])
+  }
   for (const [rule, expression] of rules)
     if (expression.test(text)) throw new Error(`public-package-private-content:${rule}:${name}`)
 }

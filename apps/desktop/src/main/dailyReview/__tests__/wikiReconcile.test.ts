@@ -83,7 +83,7 @@ function update(slug: string, title: string, content: string, changeType: 'creat
 
 describe('wiki reconcile', () => {
   it('does not identify people by similar names and overlapping project context', () => {
-    const context = 'Works on Woub planning with Jan and discusses mobile releases and customer delivery.'
+    const context = 'Works on Woub planning with Max and discusses mobile releases and customer delivery.'
     const first = update('people/tom', 'Tom', context)
     const second = update('people/tom-jones', 'Tom Jones', context)
     const existing = [{ slug: first.slug, title: first.title, content: context }]
@@ -93,7 +93,7 @@ describe('wiki reconcile', () => {
   })
 
   it('updates an explicitly selected person slug without merging another biography', () => {
-    const context = 'Works on Woub planning with Jan and discusses mobile releases and customer delivery.'
+    const context = 'Works on Woub planning with Max and discusses mobile releases and customer delivery.'
     const current = update('people/tom', 'Tom', context, 'updated')
     const other = update('people/tom-jones', 'Tom Jones', context)
     const result = reconcileWikiPageUpdates(

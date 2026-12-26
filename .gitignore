@@ -48,3 +48,20 @@ apps/desktop/native/remember
 # Local production-data investigations and private previews
 /work/
 /experiments/weekly-review/
+
+# Local Remember data and captures
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.wav
+*.m4a
+*.aiff
+*.pcm
+/*.mov
+/*.mp4
+*.p12
+*.p8
+*.pem

@@ -97,8 +97,6 @@ import {
 } from './dayAnalysisPrompts'
 import { dayAnalysisProvenancePermitted, prepareDayAnalysisInputs } from './dayAnalysisProvenance'
 import { dayChoices } from './dayClaims'
-import { reviewedDayNeedsRecheck, reviewGuidance } from './dayFeedback'
-import { sessionLocalDay } from './dayLifecycle'
 import { DAY_WIKI_EDITS_SCHEMA, dayWikiManagedBody, materializeDayWikiEdits } from './dayWikiEdits'
 import {
   dayWikiAnalysisWindow,
@@ -106,7 +104,7 @@ import {
   generateOptionalDayWikiUpdates,
   hasUnacceptedDayWikiEdit,
 } from './dayWikiUpdates'
-import { dailyReviewDirectory, getEvidenceStore } from './evidenceRepository'
+import { getEvidenceStore } from './evidenceRepository'
 import { INBOX_TASK_POLICY } from './inboxTaskPolicy'
 import { measureProjectAttention } from './projectAttention'
 import { relationshipPassages } from './relationshipPassages'
@@ -1511,14 +1509,12 @@ export async function generateDayMemory(
   personalWikiPages = admitted.wikiPages
   const window = dayWikiAnalysisWindow(session.startedAt, previousMemory, reason)
   const { previousWikiThrough } = window
-  // Legacy outcomes lack actor checks. Re-read the whole day once when
-  // a review disputes the displayed version or attention lacks intervals.
+  // Re-read legacy days once to verify personal outcomes and measure attention intervals.
   const after =
     window.after === null ||
     window.after < session.startedAt ||
     previousMemory?.outcomeBasis !== 'personal-v1' ||
-    previousMemory.projectAttention?.some((attention) => !attention.intervals) ||
-    reviewedDayNeedsRecheck(dailyReviewDirectory(), sessionLocalDay(session), previousMemory)
+    previousMemory.projectAttention?.some((attention) => !attention.intervals)
       ? null
       : window.after
   const wikiAfter = after ?? session.startedAt - 1
@@ -1619,7 +1615,6 @@ export async function generateDayMemory(
         workItemsForPrompt(admitted.tasks),
         userName,
         readUserActivity(store),
-        reviewGuidance(dailyReviewDirectory()),
         relationshipPassages(evidence, wikiAfter)
       ),
       schema: FINAL_ANALYSIS_SCHEMA,

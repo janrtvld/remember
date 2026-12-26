@@ -21,7 +21,7 @@ Sign in with `pnpm --filter @remember/site exec cf auth login`, then deploy:
 ```sh
 pnpm --filter @remember/site exec cf deploy --dry-run
 pnpm --filter @remember/site exec cf deploy --prebuilt
-pnpm --filter @remember/site check:deployment https://remember-site.jan-d4f.workers.dev
+pnpm --filter @remember/site check:deployment "$PREVIEW_URL"
 ```
 
 `--prebuilt` deploys the last build, so run the build or dry run after changing code or Cloudflare configuration. Use `node --use-env-proxy apps/site/scripts/check-deployment.mjs URL` when the environment requires an HTTP proxy.
@@ -46,14 +46,11 @@ The website's only persistent write is the `remember-locale` browser cookie. Its
 
 ## Production cutover and rollback
 
-The test deployment is at `https://remember-site.jan-d4f.workers.dev`. The production configuration attaches `remember.computer` and `www.remember.computer` as Worker custom domains. Verify the hosted site before applying these domain settings. Re-run the deployment checks against `https://www.remember.computer` after cutover; this additionally checks the real apex redirect. Check the language switch in a browser, page reload persistence, product preview, narrow viewport, and Cloudflare beacon injection.
+Set `PREVIEW_URL` to the URL returned by the preview deployment. The production configuration attaches `remember.computer` and `www.remember.computer` as Worker custom domains. Verify the hosted site before applying these domain settings. Re-run the deployment checks against `https://www.remember.computer` after cutover; this additionally checks the real apex redirect. Check the language switch in a browser, page reload persistence, product preview, narrow viewport, and Cloudflare beacon injection.
 
-Before migration, both website DNS records are proxied CNAMEs pointing to `6d55e1d2a8d3b0b3.vercel-dns-016.com`, TTL automatic (`1`), in zone `65eb46412179ed97af29d14237bbf4ba`:
+Before migration, save a private copy of the apex and `www` DNS records, including the CNAME targets, TTL and proxy settings.
 
-- Apex record ID: `dcaf2952fbe8c69fc2134f2e9083189c`.
-- `www` record ID: `01e71e6b6d84f2776a0c818f084f48ee`.
-
-For immediate rollback, remove only the two website Worker custom-domain bindings, restore the two CNAMEs above, and remove those domains from the Worker config so a later deploy cannot undo rollback. Keep the existing Vercel deployment and project available during the transition. Verify page responses and locale switching on Vercel after restoring traffic. Do not change email records or GitHub Releases. Worker version rollback does not restore DNS or database data.
+For immediate rollback, remove only the two website Worker custom-domain bindings, restore the saved CNAMEs, and remove those domains from the Worker config so a later deploy cannot undo rollback. Keep the existing Vercel deployment and project available during the transition. Verify page responses and locale switching on Vercel after restoring traffic. Do not change email records or GitHub Releases. Worker version rollback does not restore DNS or database data.
 
 Vercel project deletion and account/subscription cancellation are separate cleanup actions; they are not part of the traffic switch.
 

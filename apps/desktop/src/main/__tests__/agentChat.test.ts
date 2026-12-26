@@ -80,8 +80,11 @@ describe('Remember MCP profile matching', () => {
 
   it('rejects a production command or conflicting profile even when its server is named remember-dev', () => {
     for (const server of [
-      { ...mcpServer, command: '/Users/jan/.local/bin/remember' },
-      { ...mcpServer, env: { REMEMBER_DATA_DIR: '/Users/jan/Library/Application Support/Remember/daily-review' } },
+      { ...mcpServer, command: '/Users/synthetic/.local/bin/remember' },
+      {
+        ...mcpServer,
+        env: { REMEMBER_DATA_DIR: '/Users/synthetic/Library/Application Support/Remember/daily-review' },
+      },
       { ...mcpServer, env: { REMEMBER_DATA_DIR: null } },
       { ...mcpServer, args: ['mcp', '--other-profile'] },
       { ...mcpServer, disabled: true },
