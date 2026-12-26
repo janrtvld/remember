@@ -87,7 +87,7 @@ For interface development, run `pnpm dev` and open [localhost:3000](http://local
 | `pnpm dev:site` | Landing page at localhost:3001 |
 | `pnpm validate` | Formatting, lint, types, and tests |
 | `pnpm build` | Build the renderer and desktop app |
-| `pnpm qa:electron` | Native verification with an isolated app profile |
+| `pnpm qa:electron` | Hidden Electron launch and task IPC in an isolated profile, without audio |
 
 ### Repository layout
 
@@ -113,7 +113,7 @@ This applies only to Claude-based Day analysis. It does not change Claude login,
 
 Bug reports, focused fixes, and improvements to the everyday experience are welcome. Open an [issue](https://github.com/janrtvld/remember/issues) with the steps to reproduce, expected behavior, and app/macOS versions. Use sample data in screenshots and reports.
 
-For a code change, read [AGENTS.md](AGENTS.md), run `pnpm validate`, and exercise the affected flow in the app. Renderer checks are useful for interface changes; capture, permissions, IPC, and persistence need native verification. Describe what changed and how you verified it in your pull request.
+Read [AGENTS.md](AGENTS.md) and check the behavior you changed. Use the browser for renderer work. Choose a [focused native check](docs/native-verification.md) when the behavior depends on Electron. Run `pnpm validate` before submitting a complete change.
 
 ## License
 

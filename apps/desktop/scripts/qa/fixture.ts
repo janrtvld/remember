@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ConversationEpisode, Day } from '@remember/shared'
+import type { ConversationEpisode, Day, LocalSettings } from '@remember/shared'
 import {
   conversationAudioPathAt,
   renderConversationAudioAt,
@@ -10,7 +10,7 @@ import { EvidenceStore } from '../../src/main/dailyReview/evidenceStore'
 import { createQaAudioFixture } from '../../src/main/dailyReview/qaAudioFixture'
 import { DEFAULT_SETTINGS } from '../../src/main/settingsStore'
 
-export function seedProfile(profile: string) {
+export function seedSettings(profile: string, overrides: Partial<LocalSettings> = {}) {
   mkdirSync(profile, { recursive: true, mode: 0o700 })
   writeFileSync(
     join(profile, 'settings.json'),
@@ -28,6 +28,7 @@ export function seedProfile(profile: string) {
       privacyOnboardingCompleted: true,
       audioCaptureOnboardingCompleted: true,
       contextImportOnboardingCompleted: true,
+      ...overrides,
     }),
     { mode: 0o600 }
   )
@@ -38,6 +39,10 @@ export function seedProfile(profile: string) {
   ]) {
     writeFileSync(join(profile, marker), 'qa\n')
   }
+}
+
+export function seedProfile(profile: string) {
+  seedSettings(profile)
   const start = new Date()
   start.setDate(start.getDate() - 1)
   start.setHours(9, 0, 0, 0)

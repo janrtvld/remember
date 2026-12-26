@@ -74,6 +74,7 @@ import {
   setupProactiveBriefingMiniQa,
 } from './proactive-briefing-mini'
 import { installProactiveNotesFixture, proactiveNotesQa, seedProactiveNotesProfile } from './proactive-notes'
+import { installQuickFixture, quickQa } from './quick'
 import { residentAgentAfterRestartQa, residentAgentQa } from './residentAgent'
 import { residentHostQa } from './residentHost'
 import { installHostContextStopUiFixture, residentHostContextStopUiQa } from './residentHostContextStopUi'
@@ -107,7 +108,8 @@ const root = resolve(desktop, '../..')
 const checkoutRuntime = join(root, '.qa')
 const runtimeOverride = process.env.REMEMBER_QA_RUNTIME_DIR?.trim()
 const runtime = runtimeOverride ? resolve(runtimeOverride) : checkoutRuntime
-const mode = process.argv[2] ?? 'smoke'
+const mode = process.argv[2] ?? 'quick'
+const quick = mode === 'quick'
 const sharedAgent = process.argv.includes('--shared-agent')
 const proactiveBriefing = process.argv.includes('--proactive-briefing')
 const proactiveBriefingFollowup = process.argv.includes('--proactive-briefing-followup')
@@ -116,8 +118,9 @@ const proactiveBriefingMini = process.argv.includes('--proactive-briefing-mini')
 const anyProactiveBriefing = proactiveBriefing || proactiveBriefingMini || proactiveBriefingFollowup
 let proactiveBriefingSetup: Awaited<ReturnType<typeof setupProactiveBriefingQa>> | null = null
 let sharedAgentSetup: Awaited<ReturnType<typeof setupSharedAgentQa>> | null = null
-const timestamp = new Date().toISOString().replaceAll(':', '-')
-const shortSocketProfile = process.argv.includes('--continuity') || process.argv.includes('--living-spaces')
+const startedAt = Date.now()
+const timestamp = new Date(startedAt).toISOString().replaceAll(':', '-')
+const shortSocketProfile = quick || process.argv.includes('--continuity') || process.argv.includes('--living-spaces')
 const runId = shortSocketProfile ? timestamp.replaceAll('-', '') : timestamp
 const runDirectory = join(runtime, 'runs', runId)
 // macOS Unix sockets must fit in 104 bytes, including their terminating NUL.
@@ -134,7 +137,7 @@ const report: Record<string, unknown> = {
   checks: [],
   profile,
   runtimeDirectory: runtime,
-  rendererBundler: runtimeOverride ? 'webpack' : 'turbopack',
+  rendererBundler: quick ? 'minimal IPC page' : runtimeOverride ? 'webpack' : 'turbopack',
 }
 const checks = report.checks as string[]
 let electron: ElectronApplication | undefined
@@ -207,6 +210,7 @@ function snapshotDesktop() {
       readFileSync(file, 'utf8').replaceAll('../../../../experiments/', '../../resources/experiments/')
     )
   }
+  if (quick) installQuickFixture(desktopDirectory, profile)
   if (mode === 'smoke') installDayPreparationQa(desktopDirectory)
   if (proactiveNotes) installProactiveNotesFixture(desktopDirectory)
   if (anyProactiveBriefing) {
@@ -350,12 +354,13 @@ Object.assign(globalThis, { qaQuitForUpdate: () => {
   const config = JSON.parse(readFileSync(join(desktopDirectory, 'tsconfig.json'), 'utf8'))
   config.extends = join(root, 'tsconfig.json')
   writeFileSync(join(desktopDirectory, 'tsconfig.json'), JSON.stringify(config))
+  linkQaDependencies(join(desktop, 'node_modules'), join(desktopDirectory, 'node_modules'))
+  if (quick) return
   mkdirSync(join(desktopDirectory, 'native'))
   for (const entry of readdirSync(join(desktop, 'native'))) {
     if (!/\.(swift|m|plist|sh)$/.test(entry)) continue
     command('/bin/cp', ['-c', join(desktop, 'native', entry), join(desktopDirectory, 'native', entry)])
   }
-  linkQaDependencies(join(desktop, 'node_modules'), join(desktopDirectory, 'node_modules'))
   if (mode === 'learning') {
     const entry = join(desktopDirectory, 'src/main/agentLearning.ts')
     const source = readFileSync(entry, 'utf8')
@@ -390,6 +395,17 @@ async function availablePort() {
 
 async function startRenderer() {
   mkdirSync(rendererDirectory)
+  if (quick) {
+    // Serve only the bridge host. No Next.js build or connection to a running dev server.
+    writeFileSync(join(rendererDirectory, 'index.html'), '<!doctype html><title>Remember</title>')
+    exportedWeb = createPackagedWebServer(rendererDirectory)
+    exportedWeb.listen(0, '127.0.0.1')
+    await once(exportedWeb, 'listening')
+    const address = exportedWeb.address()
+    assert(address && typeof address !== 'string')
+    webUrl = `http://127.0.0.1:${address.port}`
+    return
+  }
   for (const entry of readdirSync(join(root, 'apps/web'))) {
     if (['node_modules', '.next', '.next-qa', 'out', '.turbo', '.DS_Store'].includes(entry) || entry.startsWith('.env'))
       continue
@@ -475,6 +491,7 @@ async function launch(launchProfile = profile) {
     executablePath: developmentExecutable(),
     args: [
       desktopDirectory,
+      ...(quick ? ['--mute-audio', '--use-fake-device-for-media-stream'] : []),
       ...(mode === 'dictation'
         ? [
             '--disable-features=AudioServiceSandbox',
@@ -493,7 +510,7 @@ async function launch(launchProfile = profile) {
         : {}),
       ...(process.argv.includes('--startup-travel') ? { TZ: 'America/Los_Angeles' } : {}),
       CODEX_HOME: join(agentSources, 'codex'),
-      ...(mode === 'learning' ? { CLAUDE_CONFIG_DIR: join(agentSources, 'claude') } : {}),
+      ...(quick || mode === 'learning' ? { CLAUDE_CONFIG_DIR: join(agentSources, 'claude') } : {}),
       REMEMBER_USER_DATA_DIR: launchProfile,
       REMEMBER_WEB_URL: [
         '--host-job',
@@ -537,7 +554,7 @@ async function launch(launchProfile = profile) {
   const current = electron
   current.process().stdout?.on('data', (data) => appendFileSync(join(runDirectory, 'main.log'), data))
   current.process().stderr?.on('data', (data) => appendFileSync(join(runDirectory, 'main.log'), data))
-  await current.context().tracing.start({ screenshots: true, snapshots: true, sources: true })
+  if (!quick) await current.context().tracing.start({ screenshots: true, snapshots: true, sources: true })
   await current.firstWindow()
   const identity = await current.evaluate(({ app }) => ({
     pid: process.pid,
@@ -562,6 +579,10 @@ async function launch(launchProfile = profile) {
     if (!page) await delay(50)
   }
   assert(page, 'QA must select the main Remember window, not an overlay')
+  if (quick) {
+    const window = await current.browserWindow(page)
+    assert.equal(await window.evaluate((window) => window.isVisible()), false, 'Quick QA must stay hidden')
+  }
   page.on('pageerror', (error) => rendererErrors.push(error.message))
   page.on('console', (message) =>
     appendFileSync(join(runDirectory, 'console.log'), `[${message.type()}] ${message.text()}\n`)
@@ -606,7 +627,7 @@ async function closeElectron() {
   try {
     await recoveredBrowser?.close()
     recoveredBrowser = undefined
-    await current.context().tracing.stop({ path: join(runDirectory, `trace-${launchNumber}.zip`) })
+    if (!quick) await current.context().tracing.stop({ path: join(runDirectory, `trace-${launchNumber}.zip`) })
   } finally {
     if (process.argv.includes('--update-quit')) {
       const exited = once(current.process(), 'exit')
@@ -1795,7 +1816,8 @@ async function learning() {
     return team.id
   })
   await waitForLearningStatus(target, (status) => status.lastCheckedAt !== null)
-  const timestamp = new Date().toISOString()
+  const startedAt = Date.now()
+  const timestamp = new Date(startedAt).toISOString()
   const personal = 'Use pnpm for my projects.'
   const finding = 'Keep transcription sources so colleagues can inspect a finding.'
   const records = [
@@ -2978,16 +3000,34 @@ async function errorReportingSettingsQa() {
 
 async function main() {
   if (process.argv.includes('--help')) {
-    console.log(
-      'pnpm qa:electron [smoke|widget|audio|dictation|learning|recovery-reset --models /absolute/models]\nEach run builds current code, owns its processes, and writes .qa/runs/<timestamp>/report.json.\nwidget checks docking and restart persistence; --menu checks its context menu. smoke uses seeded evidence. audio captures real inputs across 65 seconds. dictation uses --dictation-wav /absolute/16khz.wav; add --shared-capture for the shared stream. learning uses isolated agent records and deterministic inference.'
-    )
+    console.log(`pnpm qa:electron [scenario]
+
+  quick [--restart]    Default. Hidden Electron, preload and task IPC. No Next.js, models or audio.
+  quick /path/test.mjs Run one local Playwright check instead of the task round trip.
+  smoke --<scenario>   Focused app flow, e.g. --living-spaces, --conversation-deletion or --codex-worker.
+  smoke                Broad regression including muted WAV playback, export and restarts.
+  widget [--menu]      Docking or context menu.
+  learning             Deterministic learning and persistence.
+  recovery-reset       Reset a disposable profile.
+  dictation --dictation-wav /absolute/16khz.wav   Simulated input, real transcription.
+  audio                Live microphone and system capture with audible playback.
+
+See docs/native-verification.md for prerequisites and evidence.`)
     return
   }
   assert.equal(process.platform, 'darwin', 'Native QA currently requires macOS')
   assert(
-    ['smoke', 'widget', 'audio', 'learning', 'recovery-reset', 'dictation'].includes(mode),
+    ['quick', 'smoke', 'widget', 'audio', 'learning', 'recovery-reset', 'dictation'].includes(mode),
     `Unknown QA scenario: ${mode}`
   )
+  if (quick) {
+    const option = process.argv[3]
+    assert(
+      process.argv.length <= 4 &&
+        (!option || option === '--restart' || (isAbsolute(option) && option.endsWith('.mjs') && existsSync(option))),
+      'Usage: pnpm qa:electron quick [--restart | /absolute/check.mjs]'
+    )
+  }
   assert(!runtimeOverride || isAbsolute(runtimeOverride), 'REMEMBER_QA_RUNTIME_DIR must be an absolute QA directory')
   if (shortSocketProfile) {
     const socketBytes = Buffer.byteLength(join(profile, 'daily-review', 'remember-agent.sock')) + 1
@@ -3143,7 +3183,7 @@ async function main() {
     if (proactiveBriefing || proactiveBriefingFollowup) seedProactiveBriefingProfile(profile)
     if (proactiveBriefingMini) seedProactiveBriefingMiniProfile(profile)
     if (proactiveNotes) seedProactiveNotesProfile(profile)
-    const fixture = hostTask || anyProactiveBriefing || proactiveNotes ? null : seedProfile(profile)
+    const fixture = quick || hostTask || anyProactiveBriefing || proactiveNotes ? null : seedProfile(profile)
     if (process.argv.includes('--error-reporting')) {
       assert.deepEqual([...process.argv.slice(2)].sort(), ['--error-reporting', 'smoke'])
       const settingsFile = join(profile, 'settings.json')
@@ -3171,7 +3211,10 @@ async function main() {
       modelIndex >= 0
         ? process.argv[modelIndex + 1]
         : join(process.env.HOME ?? '', 'Library/Application Support/Remember/models')
-    if (mode === 'recovery-reset') {
+    if (quick) {
+      report.scope = 'Hidden Electron main and preload IPC with a minimal local page'
+      report.evidenceSource = 'Isolated offline profile, capture paused, no audio fixtures or speech models'
+    } else if (mode === 'recovery-reset') {
       // Reset needs a deletable model directory, not inference assets or a download.
       mkdirSync(join(profile, 'models'), { recursive: true })
       writeFileSync(join(profile, 'models', 'qa-reset-marker'), 'Disposable reset fixture\n')
@@ -3194,19 +3237,24 @@ async function main() {
     }
     report.phase = 'building'
     writeJson('report.json', report)
-    console.log('Building native helpers and Electron main/preload…')
-    command('pnpm', ['native:build'])
+    if (!quick) {
+      console.log('Building native helpers and Electron main/preload…')
+      command('pnpm', ['native:build'])
+    }
     // Resolve from the checkout: pnpm's relative bin shims break through the snapshot's node_modules symlink.
     const require = createRequire(join(desktop, 'package.json'))
     const electronVite = join(dirname(require.resolve('electron-vite/package.json')), 'bin/electron-vite.js')
     command(process.execPath, [electronVite, 'build', '--ignoreConfigWarning'])
-    command(process.execPath, ['scripts/verify-main-bundle.cjs'])
+    if (!quick) command(process.execPath, ['scripts/verify-main-bundle.cjs'])
     report.phase = 'starting renderer'
     writeJson('report.json', report)
     await startRenderer()
     report.phase = 'running scenario'
     writeJson('report.json', report)
-    if (mode === 'smoke' && process.argv.includes('--error-reporting')) {
+    if (quick) {
+      await quickQa(launch, closeElectron, checks, process.argv[3])
+      assert.deepEqual(rendererErrors, [], 'Unexpected renderer exceptions')
+    } else if (mode === 'smoke' && process.argv.includes('--error-reporting')) {
       report.scope = 'Native error reporting preference, Offline mode and restart persistence; Sentry delivery disabled'
       await errorReportingSettingsQa()
     } else if (mode === 'smoke' && process.argv.includes('--context-loading')) {
@@ -3529,8 +3577,13 @@ async function main() {
       process.exitCode = 1
     }
     try {
-      if (exportedWeb)
-        await new Promise<void>((resolve, reject) => exportedWeb?.close((error) => (error ? reject(error) : resolve())))
+      if (exportedWeb) {
+        const server = exportedWeb
+        await new Promise<void>((resolve, reject) => {
+          server.close((error) => (error ? reject(error) : resolve()))
+          server.closeAllConnections()
+        })
+      }
       if (web?.pid && web.exitCode === null && web.signalCode === null) {
         process.kill(-web.pid, 'SIGTERM')
         await Promise.race([once(web, 'exit'), delay(5_000)])
@@ -3555,7 +3608,19 @@ async function main() {
       report.status = 'failed'
       process.exitCode = 1
     }
+    if (quick && report.status === 'passed') {
+      try {
+        for (const directory of [desktopDirectory, sharedDirectory, rendererDirectory, profile]) {
+          rmSync(directory, { recursive: true })
+        }
+      } catch (error) {
+        report.cleanupError = String(error)
+        report.status = 'failed'
+        process.exitCode = 1
+      }
+    }
     report.finishedAt = new Date().toISOString()
+    report.elapsedMs = Date.now() - startedAt
     report.phase = 'finished'
     writeJson('report.json', report)
     for (const lock of acquiredLocks.reverse()) rmSync(lock, { recursive: true })

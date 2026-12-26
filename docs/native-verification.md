@@ -1,55 +1,52 @@
 # Native verification
 
-Use `pnpm dev` for renderer development. Use the native QA runner when a change depends on Electron IPC, local persistence, agent access, capture, permissions, or packaged integration.
+Use the browser (`pnpm dev`, http://localhost:3000) for renderer changes. For an Electron question, run the smallest matching scenario from the repo root. There is no prerequisite suite.
 
-## Prerequisites
+## Quick IPC check
 
-- An Apple Silicon Mac with Xcode 26 or newer and the macOS 26 SDK selected.
-- The pinned Node.js and pnpm versions, with workspace dependencies installed.
-- Local Parakeet model assets. By default the runner clones the installed Remember model directory into its isolated profile. Supply `--models /absolute/path/to/models` to use a different existing model directory.
+`pnpm qa:electron` builds the current main process and preload, opens a hidden Electron window on a minimal local page, then creates and reads back a task through `window.remember`. Use `pnpm qa:electron quick --restart` to check the same task after a full process restart.
 
-The runner does not download models or change macOS permissions automatically. It owns a separate app copy, source snapshot, profile, and processes. Do not point it at an installed user's profile or reset system permissions to make a check pass.
+This needs macOS, the pinned Node and pnpm versions, and installed workspace dependencies. It skips Next.js, native helper builds, speech models, dictation, playback, and capture. The disposable profile starts offline with capture paused. The check covers the bridge and task storage. It cannot verify the React interface, window behavior, or hardware.
 
-## Choose the relevant scenario
+### One-off IPC check
 
-Run from the repository root:
+To test a different bridge call without editing the runner, write a temporary local module and run `pnpm qa:electron quick /absolute/check.mjs`. Its default export receives the Playwright page in place of the task check. Use only trusted code you wrote or reviewed. The module runs in Node with your permissions. Throw on failure.
 
-| Command | What it checks |
-| --- | --- |
-| `pnpm qa:electron smoke` | Seeded evidence through native IPC, renderer behavior, source references, and persistence across restart |
-| `pnpm qa:electron smoke --living-spaces` | Local Space creation, native CLI/MCP reads and writes, document editing, revision protection, source links, and restart persistence |
-| `pnpm qa:electron learning` | Learning from isolated synthetic agent records, proposal dismissal, replay rejection in Auto mode, explicit user corrections, source attribution, and restart persistence using deterministic inference |
-| `pnpm qa:electron smoke --ambient-tasks` | Synthetic screen capture through the ordinary Day task writer, source navigation, Not needed, next-day restart, replay suppression, and a fresh commitment |
-| `pnpm qa:audio` | Actual native audio inputs with a bounded playback stimulus, recorded samples, and persistence |
+```js
+import assert from 'node:assert/strict'
 
-The default `pnpm qa:electron` command selects `smoke`. For CLI archive and task continuity changes, use `pnpm qa:electron smoke --continuity`. For a packaged-renderer boundary, add `--packaged-renderer` to a supported scenario; this builds the static renderer in the isolated source snapshot.
-
-The task replay scenario passes a parsed fixture plan to the production Day writer without an ambient or proactive batch. It exercises native source handling, UI and persistence, rather than a full Day refresh or live model quality. Its next-day clock is changed only in the runner's isolated source snapshot.
-
-Audio QA activates real capture and plays a quiet test tone. Use it when that physical input/output check is intended. Fixture-only checks do not prove microphone or system-audio capture, speaker behavior, or real transcription quality.
-
-## Keep runtime paths short
-
-macOS Unix sockets have a 104-byte path limit. Long worktree paths can exceed it. Use an absolute, dedicated QA directory with a short path:
-
-```sh
-REMEMBER_QA_RUNTIME_DIR=/private/tmp/remember-qa \
-pnpm qa:electron smoke --living-spaces
+export default async function check(page) {
+  await page.evaluate(() => window.remember.updateSettings({ interfaceTheme: 'dark' }))
+  const settings = await page.evaluate(() => window.remember.getSettings())
+  assert.equal(settings.interfaceTheme, 'dark')
+}
 ```
 
-The override moves the owned source snapshots, app copies, profiles, and reports into that directory. It does not change the installed app's data directory. The runner locks the checkout and selected runtime to prevent concurrent runs from reusing them. An external runtime uses the Webpack development bundler so dependency symlinks resolve correctly.
+## Focused app checks
 
-## Read the evidence
+Use one matching command directly. These build the native helpers and real renderer. Use an Apple Silicon Mac with Xcode 26 or newer, the macOS 26 SDK, and existing Parakeet models. The runner clones local model assets or accepts `--models /absolute/path/to/models` where supported.
 
-Each run prints the path to its final `report.json`. By default, evidence lives under `.qa/runs/<run-id>/`; with an override it lives under `$REMEMBER_QA_RUNTIME_DIR/runs/<run-id>/`. The directory contains the report, process logs, screenshots, and scenario-specific proof files.
+| After `pnpm qa:electron` | Behavior |
+| --- | --- |
+| `smoke --agent-review-ui` | Agent chat and review with a deterministic provider |
+| `smoke --codex-worker` | Worker approvals, cancellation and session persistence |
+| `smoke --living-spaces` | Space editor, CLI/MCP, source links, revisions and restart |
+| `smoke --conversation-deletion` | Delete synthetic conversations and check persistence |
+| `smoke --revinote-processing` | Revinote processing and recovery |
+| `smoke --ambient-tasks` | Synthetic context, Day task writer, dismissal and replay |
+| `smoke --continuity` | CLI archive and task continuity |
+| `widget --menu` | Widget context menu |
+| `learning` | Deterministic learning, corrections and source attribution |
 
-Read the final report and relevant logs before claiming success. A process launch, a ready flag, or a screenshot alone is not a passing scenario. A failed cleanup is a failed run. Preserve the original failure evidence while investigating; do not weaken assertions to obtain a green result.
+For a supported scenario, `--packaged-renderer` builds a static export. It does not exercise a signed installation or updater. Use `pnpm dev:desktop` for manual native development.
 
-Keep evidence boundaries explicit:
+## Explicit requests only
 
-- Browser checks establish renderer behavior, not Electron or native capture.
-- Seeded native fixtures establish the exercised IPC and persistence paths, not model quality on real work.
-- Deterministic learning checks establish source and storage behavior, not the usefulness of a live model's output.
-- An isolated source build does not prove a signed installer, notarization, or the real updater's download/install/relaunch path.
+- `pnpm qa:electron smoke` without a scenario runs the broad regression, including muted WAV playback, export, and multiple restarts.
+- `pnpm qa:audio` plays a tone and records real inputs. `smoke --ambient-live --live` also uses real audio and a live provider. Keep these out of routine work. Check recorded samples and persistence when verifying physical capture.
 
-For release preparation and publication, see [CI and releases](ci-and-releases.md). Keep generated profiles, recordings, screenshots containing private data, and model output out of Git.
+## Evidence and isolation
+
+Read the printed `report.json` under `.qa/runs/<run-id>/`. Successful quick runs keep only logs and reports. Failed runs retain their snapshots. Check the recorded assertions, final status, and any cleanup errors. For failures, inspect the logs in that directory. A fixture proves only the path exercised. Keep private data and QA artifacts out of Git.
+
+The runner owns its app copy, profile, source snapshot and processes. Leave the installed profile and macOS permissions alone. If a long checkout path exceeds the macOS socket limit, use a short dedicated runtime, for example `REMEMBER_QA_RUNTIME_DIR=/private/tmp/remember-qa pnpm qa:electron quick`. Reports then live under that directory's `runs/`.

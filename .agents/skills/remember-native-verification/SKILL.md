@@ -1,15 +1,20 @@
 ---
 name: remember-native-verification
-description: Verify Remember Timeline evidence and system audio in real Electron when browser checks cannot establish persistence or native capture.
+description: Choose a focused check for Remember Electron IPC, restart persistence, or macOS integration.
 ---
 
 # Remember native verification
 
-- For Timeline evidence, IPC edits, and restart persistence, run `pnpm qa:electron`.
-- For system audio, run `pnpm qa:audio`. It plays a quiet tone for a bounded native recording and verifies actual samples and persistence. A ready flag alone is not a pass.
+Choose one check for the changed behavior. Skip Electron for renderer-only and pure logic changes.
 
-Read the printed report and the failed run's logs before changing code or weakening an assertion. The runner owns an isolated app, profile, and source copies; do not attach to production or reset macOS permissions to repair it. Model assets are cloned locally, or selected with `--models /absolute/path/to/models`.
+| Question | Run from the repo root |
+| --- | --- |
+| Does the app start and can the preload read and write a task? | `pnpm qa:electron` |
+| Does that task survive a process restart? | `pnpm qa:electron quick --restart` |
+| Does a particular native flow work? | Run its [focused scenario](../../../docs/native-verification.md) directly, e.g. `pnpm qa:electron smoke --living-spaces`. |
 
-Keep ordinary UI iteration in the browser. Prefer deleting unnecessary tooling, then simplifying the remaining workflow. Use a direct reproduction before adding another automated command.
+Quick uses a hidden window and a minimal page. For another IPC call, run `pnpm qa:electron quick /absolute/check.mjs` with a [temporary assertion](../../../docs/native-verification.md#one-off-ipc-check). Keep one-off checks out of the shared runner.
 
-Read [native verification](../../../docs/native-verification.md) for evidence locations, prerequisite failures, and local Space testing. Fixture evidence does not establish native context capture or AI summary quality. Report only the boundaries exercised.
+Reserve bare `smoke` for explicitly requested broad regression. Run live capture, permission prompts, or audible tests such as `pnpm qa:audio` only on explicit request. Never fall back to those when a focused check fails.
+
+Read the printed report and relevant failure logs. Keep the profile isolated and leave macOS permissions alone. State the observed result and any unverified part of the request.
