@@ -226,15 +226,7 @@ function ItemList({ items, empty }: { items: string[]; empty: string }) {
   return <MarkdownList items={items} />
 }
 
-function ProjectAttentionSection({
-  items,
-  outcomes,
-  activeDurationMs,
-}: {
-  items: ProjectAttention[]
-  outcomes: string[]
-  activeDurationMs: number
-}) {
+function ProjectAttentionSection({ items, outcomes }: { items: ProjectAttention[]; outcomes: string[] }) {
   const { dateLocale, t } = useI18n()
   const totalMinutes = items.reduce((total, item) => total + item.durationMinutes, 0)
   const colors = [
@@ -253,18 +245,8 @@ function ProjectAttentionSection({
       <div className="grid gap-8">
         <div>
           <h2 id="project-attention-heading" className="font-semibold text-slate-950 text-lg">
-            {t('Projecttijd')}
+            {t('Aandacht')}
           </h2>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-slate-600 text-ui tabular-nums">
-            <span>
-              {t('{duration} actieve tijd gemeten', { duration: formatDuration(activeDurationMs, dateLocale) })}
-            </span>
-            {items.length > 0 && (
-              <span>
-                {t('{duration} geschatte projecttijd', { duration: formatDuration(totalMinutes * 60_000, dateLocale) })}
-              </span>
-            )}
-          </div>
           {items.length ? (
             <div className="mt-6 grid gap-5">
               {items.map((item, index) => {
@@ -1726,7 +1708,6 @@ export function DayDashboard({
                 <ProjectAttentionSection
                   items={presentedMemory.projectAttention ?? []}
                   outcomes={presentedMemory.outcomes}
-                  activeDurationMs={day.activeDurationMs}
                 />
               </div>
             ) : null}

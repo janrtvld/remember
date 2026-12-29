@@ -1009,11 +1009,7 @@ function Overview() {
         </p>
       </section>
       <section className="border-t border-black/[0.08] pt-6">
-        <h3 className="text-lg font-semibold text-slate-950">{t('Projecttijd', 'Project time')}</h3>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-slate-600 text-ui tabular-nums">
-          <span>{t('4u 12m actieve tijd gemeten', '4h 12m tracked active time')}</span>
-          <span>{t('4u geschatte projecttijd', '4h estimated across projects')}</span>
-        </div>
+        <h3 className="text-lg font-semibold text-slate-950">{t('Aandacht', 'Attention')}</h3>
         <div className="mt-6 grid gap-5">
           {projects.map(([name, duration, width, color]) => (
             <div key={name}>
