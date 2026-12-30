@@ -226,3 +226,54 @@ test('all existing Task setters reject stale expected versions, including appare
   assert.throws(() => f.evidence.setWorkItemLifecycle(edited.id, 'open', f.item.updatedAt), /revision-conflict/)
   assert.deepEqual(f.evidence.getWorkItem(f.item.id), edited)
 })
+
+test('creating a reviewed task stores one open item, links to Tasks and replays its receipt', async (t) => {
+  const f = fixture(t)
+  const request = {
+    action: 'create',
+    title: 'Prepare the annual plan',
+    description: 'Include the milestones.',
+    dueAt: 1_900_000_000_000,
+  }
+  f.review(async () => {
+    assert.equal(f.evidence.listWorkItems().length, 1)
+    return { action: 'accept', values: {} }
+  })
+  const result = await f.tool.call(request, f.context)
+  const created = f.evidence.listWorkItems().find((item) => item.title === request.title)
+  assert(created)
+  assert.equal(created.lifecycle, 'open')
+  assert.equal(created.status, 'todo')
+  assert.equal(created.description, request.description)
+  assert.equal(created.dueAt, request.dueAt)
+  assert.equal(created.sources[0]?.kind, 'manual')
+  assert.equal((result as { task: { url: string } }).task.url, `/inbox/?item=${created.id}`)
+  assert.match(f.reviews[0].detail, /Prepare the annual plan\n\nInclude the milestones.\n\nDeadline/)
+  assert.deepEqual(await f.tool.call(request, f.context), result)
+  assert.equal(f.reviews.length, 1)
+  assert.equal(f.changes(), 1)
+  assert.equal(f.evidence.listWorkItems().length, 2)
+})
+
+test('declining, cancelling or submitting malformed creation never adds a task', async (t) => {
+  const f = fixture(t)
+  const request = { action: 'create', title: 'Check the plan' }
+  for (const fields of [
+    { title: ' ' },
+    { title: 'a'.repeat(121) },
+    { description: false },
+    { taskId: f.item.id },
+    { dueAt: -1 },
+  ])
+    await assert.rejects(f.tool.call({ ...request, ...fields }, f.context), /invalid-task-tool-request/)
+  assert.equal(f.reviews.length, 0)
+  f.review(async () => ({ action: 'decline', values: {} }))
+  assert.deepEqual(await f.tool.call(request, f.context), { saved: false, reason: 'user-declined' })
+  f.review(async () => {
+    f.controller.abort()
+    return { action: 'accept', values: {} }
+  })
+  await assert.rejects(f.tool.call(request, { ...f.context, callId: 'cancel' }))
+  assert.equal(f.changes(), 0)
+  assert.deepEqual(f.evidence.listWorkItems(), [f.item])
+})

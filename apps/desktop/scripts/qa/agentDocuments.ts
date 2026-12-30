@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { AssistantConversation, WikiPage } from '@remember/shared'
 import type { Page } from 'playwright-core'
 
+const taskTitle = 'Pack the offline maps QA'
 const projectTitle = 'China trip QA'
 const documentTitle = 'Practical information QA'
 const preparation = 'Check current entry requirements before booking.'
@@ -29,12 +30,12 @@ const send=value=>process.stdout.write(JSON.stringify(value)+'\\n');
 const log=value=>fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({at:Date.now(),pid:process.pid,...value})+'\\n');
 if(process.argv.includes('--version')){console.log('codex-cli 0.0.0-documents-qa');process.exit(0)}
 if(process.argv.includes('login')&&process.argv.includes('status')){console.log('Logged in using ChatGPT');process.exit(0)}
-let thread='qa-documents-'+process.pid,turn='qa-documents-turn',sequence=0;
+let resumed=false,thread='qa-documents-'+process.pid,turn='qa-documents-turn',sequence=0;
 const pending=new Map();
 const event=(method,params)=>send({method,params:{threadId:thread,...params}});
-const tool=async arguments=>{
+const tool=async (arguments,name='remember_memory')=>{
  const id='documents-tool-'+(++sequence);log({kind:'tool-request',id,arguments});
- const result=await new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});send({id,method:'item/tool/call',params:{threadId:thread,turnId:turn,callId:id,tool:'remember_memory',arguments}})});
+ const result=await new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});send({id,method:'item/tool/call',params:{threadId:thread,turnId:turn,callId:id,tool:name,arguments}})});
  assert.equal(result.success,true,JSON.stringify(result));const value=JSON.parse(result.contentItems[0].text);log({kind:'tool-result',id,value});return value;
 };
 const href=page=>'/wiki/page/?space='+encodeURIComponent(page.spaceId)+'&slug='+encodeURIComponent(page.slug);
@@ -45,10 +46,28 @@ readline.createInterface({input:process.stdin}).on('line',line=>{
  const reply=result=>send({id:request.id,result});
  if(request.method==='initialize')reply({});
  else if(request.method==='thread/start'||request.method==='thread/resume'){
-  assert(request.params.dynamicTools.some(tool=>tool.name==='remember_memory'),'Memory capability is exposed through native transport');reply({thread:{id:thread}});
+  resumed=request.method==='thread/resume';
+  if(resumed) thread=request.params.threadId;
+  else for(const name of ['remember_memory','remember_task','remember_data']) assert(request.params.dynamicTools.some(tool=>tool.name===name));
+  reply({thread:{id:thread}});
  }else if(request.method==='turn/start'){
   const prompt=request.params.input[0].text.split('=== Current user request ===\\n').at(-1);log({kind:'turn',prompt});reply({turn:{id:turn}});event('turn/started',{turn:{id:turn}});
   setImmediate(()=>{void(async()=>{
+   if(prompt==='qa-trip-greeting'){
+    assert(request.params.input[0].text.includes('Prefers morning departures.'));
+    assert(!resumed);assert(!request.params.input[0].text.includes('"activity":'));return complete('Ready for the trip.');
+   }
+   if(prompt==='qa-trip-task'){
+    assert(resumed);assert.equal(request.params.input[0].text,prompt);
+    const before=await tool({action:'tasks'},'remember_data');
+    const saved=await tool({action:'create',title:${JSON.stringify(taskTitle)},description:'Bring the printed copy.'},'remember_task');
+    assert(saved.saved);
+    const after=await tool({action:'tasks'},'remember_data');
+    assert.equal(after.openTotal,before.openTotal+1);
+    return complete('Created ['+saved.task.title+']('+saved.task.url+').');
+   }
+   assert(!resumed,'Do not resume provider sessions containing raw tool results');
+   assert(request.params.input[0].text.includes('Prefers morning departures.'));
    const spaces=await tool({action:'spaces'});const personal=spaces.spaces.find(space=>space.id==='personal');assert(personal);
    if(prompt.includes('qa-agent-documents-create')){
     const initial=await tool({action:'search',spaceId:personal.id,query:'China trip QA'});assert.equal(initial.pages.length,0);
@@ -100,6 +119,7 @@ async function acceptReview(page: Page, title: string) {
 async function send(page: Page, text: string) {
   const composer = page.locator('#assistant-message')
   await composer.fill(text)
+  await page.locator('[data-assistant-composer] button[type="submit"]:enabled').waitFor()
   await composer.press('Enter')
   await waitFor(async () => (await composer.inputValue()) === '', 'The Agent accepts the submitted message')
 }
@@ -119,7 +139,33 @@ async function completed(page: Page, expected: string) {
 
 export async function agentDocumentsQa(page: Page, webUrl: string, directory: string) {
   page.setDefaultNavigationTimeout(120_000)
+  await page.locator('#assistant-message').waitFor()
   await page.evaluate(() => window.remember.updateSettings({ offlineMode: false, cloudAnalysisConsent: true }))
+  await page.evaluate(() =>
+    window.remember.createWikiPage({
+      spaceId: 'personal',
+      category: 'people',
+      slug: 'people/me',
+      title: 'Me',
+      content: 'Prefers morning departures.',
+    })
+  )
+  await page.goto(`${webUrl}/assistant/`)
+  await page.locator('#assistant-message').waitFor()
+  await send(page, 'qa-trip-greeting')
+  await completed(page, 'Ready for the trip.')
+  await send(page, 'qa-trip-task')
+  await acceptReview(page, taskTitle)
+  await completed(page, taskTitle)
+  const task = await page.evaluate(
+    async (title) => (await window.remember.listWorkItems()).find((item) => item.title === title),
+    taskTitle
+  )
+  assert(task && task.lifecycle === 'open')
+  await page.locator(`[href="/inbox/?item=${task.id}"]`).first().click()
+  await page.waitForURL((url) => url.pathname === '/inbox/' && url.searchParams.get('item') === task.id)
+  await page.locator('#inbox-task-title').waitFor()
+  assert.equal(await page.locator('#inbox-task-title').inputValue(), taskTitle)
   await page.goto(`${webUrl}/assistant/`)
   await page.locator('#assistant-message').waitFor()
   const original = await pages(page)
@@ -209,6 +255,8 @@ export async function agentDocumentsAfterRestartQa(page: Page, webUrl: string, d
   }
   await page.goto(`${webUrl}/assistant/`)
   await page.locator('#assistant-message').waitFor()
+  const tasks = await page.evaluate(() => window.remember.listWorkItems())
+  assert.equal(tasks.filter((task) => task.title === taskTitle && task.lifecycle === 'open').length, 1)
   const current = await conversation(page)
   assert.equal(current.activeTurnId, null)
   assert.equal(current.messages.length, proof.conversation.messages.length)

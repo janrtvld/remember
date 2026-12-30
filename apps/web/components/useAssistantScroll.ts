@@ -11,6 +11,7 @@ export function isNearLatest(viewport: HTMLElement) {
 export function useAssistantScroll() {
   const scroll = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
+  const footer = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   const animateNext = useRef(false)
   const animation = useRef<ReturnType<typeof animate> | null>(null)
@@ -52,6 +53,7 @@ export function useAssistantScroll() {
     const observer = new ResizeObserver(align)
     observer.observe(viewport)
     observer.observe(messages)
+    if (footer.current) observer.observe(footer.current)
     return () => {
       observer.disconnect()
       animation.current?.stop()
@@ -77,5 +79,5 @@ export function useAssistantScroll() {
     setAwayFromBottom(!following.current)
   }
 
-  return { scroll, content, awayFromBottom, onScroll, interrupt, followNext, align }
+  return { scroll, content, footer, awayFromBottom, onScroll, interrupt, followNext, align }
 }

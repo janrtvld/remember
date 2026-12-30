@@ -1476,7 +1476,8 @@ export class EvidenceStore {
   createWorkItem(
     title: string,
     description: string,
-    meeting?: { dayId: string; conversation: ConversationSummary; actionId: string; completed: boolean }
+    meeting?: { dayId: string; conversation: ConversationSummary; actionId: string; completed: boolean },
+    dueAt: number | null = null
   ): WorkItem {
     const id = randomUUID()
     const now = Date.now()
@@ -1486,8 +1487,8 @@ export class EvidenceStore {
           `INSERT INTO work_item
            (id, title, description, prompt, context, return_last_move, return_unresolved, return_next_move,
             lifecycle, attention, created_at, updated_at, closed_at, user_edited_title, user_edited_description,
-            day_synced_at, lifecycle_updated_at)
-           VALUES (?, ?, ?, '', '', 'Door jou aan Inbox toegevoegd.', ?, '', ?, 'idle', ?, ?, ?, 1, ?, 0, ?)`
+            day_synced_at, lifecycle_updated_at, due_at)
+           VALUES (?, ?, ?, '', '', 'Door jou aan Inbox toegevoegd.', ?, '', ?, 'idle', ?, ?, ?, 1, ?, 0, ?, ?)`
         )
         .run(
           id,
@@ -1499,7 +1500,8 @@ export class EvidenceStore {
           now,
           meeting?.completed ? now : null,
           description.trim() ? 1 : 0,
-          now
+          now,
+          dueAt
         )
       if (meeting) {
         const { dayId, conversation, actionId } = meeting

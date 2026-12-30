@@ -19,6 +19,14 @@ export function localDate(timestamp: number) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
+export type ResidentDataTool = Omit<CodexClientTool, 'call'> & {
+  call(
+    raw: unknown,
+    context: Parameters<CodexClientTool['call']>[1],
+    excludeCreated?: readonly string[]
+  ): Promise<unknown>
+}
+
 export function createResidentDataTool(dependencies: {
   store: Pick<
     EvidenceStore,
@@ -35,7 +43,7 @@ export function createResidentDataTool(dependencies: {
   now?: () => number
   asOf?: number
   daySummaryPermitted?: (provenance: DayAnalysisProvenance) => boolean
-}): CodexClientTool {
+}): ResidentDataTool {
   return {
     name: 'remember_data',
     description:
@@ -54,7 +62,7 @@ export function createResidentDataTool(dependencies: {
       required: ['action'],
       additionalProperties: false,
     },
-    async call(raw, context) {
+    async call(raw, context, excludeCreated = []) {
       const guard = () => {
         if (context.signal.aborted) throw new Error('agent-cancelled')
         dependencies.assertCurrent()
@@ -99,6 +107,7 @@ export function createResidentDataTool(dependencies: {
               .readSessionHeaders()
               .filter((day) => dependencies.asOf === undefined || day.startedAt <= now)
       let rows: unknown[] = []
+      let openTotal: number | undefined
       let omitted = 0
       let availability = 'available'
       if (input.action === 'days') {
@@ -259,7 +268,7 @@ export function createResidentDataTool(dependencies: {
           }))
         }
       } else if (input.action === 'tasks') {
-        const tasks = dependencies.store.listWorkItems()
+        const tasks = dependencies.store.listWorkItems().filter((task) => !excludeCreated.includes(task.id))
         const source = dependencies.store.ambientTasks
         const selected = selectAgentTasks(tasks, {
           contextEvidence: (workdayId, observedAt) => dependencies.store.readTaskContextEvidence(workdayId, observedAt),
@@ -270,13 +279,32 @@ export function createResidentDataTool(dependencies: {
             taskSourceIds: (id) => source.taskSourceIds(id),
           },
         })
-        omitted = tasks.length - selected.length
-        rows = selected
-          .filter((task) => matches(task.title, task.description))
-          .map((task) => ({
-            ...compactTaskEvidence(task, source.hasTaskSources(task.id) ? source.taskEvidence(task.id) : []),
-            description: task.description.slice(0, 1600),
-          }))
+        // The Tasks tab includes meeting actions and older tasks without capture lineage.
+        // List those records without attaching private evidence or inferring ownership.
+        const detailed = new Set(selected)
+        const records = tasks.map((task) => {
+          if (detailed.has(task))
+            return {
+              ...compactTaskEvidence(task, source.hasTaskSources(task.id) ? source.taskEvidence(task.id) : []),
+              description: task.description.slice(0, 1600),
+            }
+          const standalone =
+            task.sources.length > 0 &&
+            task.sources.every(({ kind }) => kind === 'meeting' || kind === 'legacy' || kind === 'manual')
+          return {
+            id: task.id,
+            title: standalone || task.userEditedTitle ? task.title : undefined,
+            description: undefined,
+            lifecycle: task.lifecycle,
+            status: task.status,
+            dueAt: task.dueAt,
+            detailsRestricted: true,
+          }
+        })
+        const matched = records.filter((task) => matches(task.title, task.description))
+        openTotal = matched.filter((task) => task.lifecycle === 'open').length
+        omitted = matched.filter((task) => !task.title).length
+        rows = matched.sort((a, b) => Number(b.lifecycle === 'open') - Number(a.lifecycle === 'open'))
       } else {
         const snapshot = dependencies.notes()
         availability = snapshot.state
@@ -322,6 +350,7 @@ export function createResidentDataTool(dependencies: {
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             availability,
             total: rows.length,
+            openTotal,
             omittedByPrivacy: omitted,
             offset,
             nextOffset: offset + page.length < rows.length ? offset + page.length : null,

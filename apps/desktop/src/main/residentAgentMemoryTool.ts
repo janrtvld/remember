@@ -18,7 +18,7 @@ export function createResidentMemoryTool(
     locale?: () => AppLocale
     resultChanged?: () => void
     spaces: () => WikiSpace[]
-    read: (spaceId: string) => Promise<AgentContextSnapshot>
+    read: (spaceId: string, include?: (slug: string) => boolean) => Promise<AgentContextSnapshot>
     pagePermitted: (spaceId: string, page: WikiPage) => boolean
     assertAvailable: () => void
     store: Pick<ResidentAgentStore, 'claimToolCall' | 'finishToolCall' | 'recordMemorySources'>
@@ -108,7 +108,10 @@ export function createResidentMemoryTool(
       const space = scopedSpaces().find((entry) => entry.id === input.spaceId)
       if (!space) throw new Error('memory-space-outside-current-request')
       if (input.action === 'search' || input.action === 'read') {
-        const snapshot = await dependencies.read(space.id)
+        const snapshot = await dependencies.read(
+          space.id,
+          input.action === 'read' ? (slug) => slug === input.slug : undefined
+        )
         assertCurrent()
         if (!scopedSpaces().some((entry) => entry.id === space.id) || ['error', 'offline'].includes(snapshot.state))
           throw new Error('memory-space-unavailable')

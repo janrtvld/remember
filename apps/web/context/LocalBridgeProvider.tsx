@@ -638,7 +638,10 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
     const unsubscribeState = bridge.onState(acceptState)
     const unsubscribeSettings = bridge.onSettingsChanged(setSettings)
     const unsubscribeDays = bridge.onDays(acceptDayChanges)
-    const unsubscribeMemory = bridge.onMemoryChanged(() => void refreshMemory())
+    const unsubscribeMemory = bridge.onMemoryChanged((scope) => {
+      if (scope === 'workItems') void refreshWorkItems()
+      else void refreshMemory()
+    })
     const unsubscribeUpdate = bridge.onUpdateState(acceptUpdate)
     void refresh()
     return () => {
@@ -649,7 +652,7 @@ export function LocalBridgeProvider({ children }: { children: ReactNode }) {
       unsubscribeMemory()
       unsubscribeUpdate()
     }
-  }, [acceptDayChanges, acceptState, acceptUpdate, bridge, refresh, refreshMemory])
+  }, [acceptDayChanges, acceptState, acceptUpdate, bridge, refresh, refreshMemory, refreshWorkItems])
 
   const usedProviders = new Set([settings?.defaultAgentProvider, settings?.dayAnalysisProvider])
   const isSignedOut = (provider: AgentProvider) =>

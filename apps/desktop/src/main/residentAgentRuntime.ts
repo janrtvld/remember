@@ -11,7 +11,6 @@ import { currentProactivePolicyToken } from './dailyReview'
 import { createDayAnalysisValidationScope, dayAnalysisProvenancePermitted } from './dailyReview/dayAnalysisProvenance'
 import { dailyReviewDirectory, getEvidenceStore } from './dailyReview/evidenceRepository'
 import type { ProactiveDecision } from './dailyReview/proactiveStore'
-import { readUserActivity } from './dailyReview/userActivityReader'
 import { getDictationHistorySnapshot, subscribeDictationHistoryChanges } from './dictation/historySource'
 import { createNativeHostTasks } from './hostTaskNative'
 import { createNativeConversationArchive } from './nativeConversationArchive'
@@ -39,7 +38,7 @@ import { subscribeWikiContentChanges, subscribeWikiContextInvalidation } from '.
 import {
   createWikiPage,
   deleteWikiPage,
-  getWikiOverview,
+  getWikiAccess,
   getWikiPageHistoryForSpace,
   listWikiPages,
   proposeWikiPageChange,
@@ -97,7 +96,7 @@ export function registerResidentAgent(
         error: (error) => console.error('[briefing] action unavailable', error),
       })
     : null
-  const spaces = () => getWikiOverview([]).spaces
+  const spaces = () => getWikiAccess().spaces
   const pagePermitted = createWikiPagePermission(evidenceStore)
   const withSourceValidation = createDayAnalysisValidationScope(evidenceStore)
   const currentInitiativeSources = (decision: ProactiveDecision) =>
@@ -122,6 +121,14 @@ export function registerResidentAgent(
         return null
       return allowed.evidence
     })
+  // Only a completed local session without tool results can be reused. Never resume
+  // a stored provider ID alone, including after clearing history or restarting.
+  let session: { threadId: string; messageId: string; day: string } | null = null
+  let profile: Awaited<ReturnType<typeof readResidentSelfProfile>> | null = null
+  const forgetContext = () => {
+    session = null
+    profile = null
+  }
   const service = createResidentAgentService({
     store: chatStore,
     withSourceValidation,
@@ -167,7 +174,7 @@ export function registerResidentAgent(
     validateHostContext: (signal) => {
       return validateResidentMemorySources(chatStore.memorySources(), {
         spaces,
-        read: (spaceId) => readWikiContextSnapshot(spaceId),
+        read: readWikiContextSnapshot,
         pagePermitted,
         assertAvailable: () => {
           if (signal.aborted) throw new Error('agent-cancelled')
@@ -175,23 +182,37 @@ export function registerResidentAgent(
         },
       })
     },
-    context: async () => {
+    context: async (_query, _messageId, threadId) => {
       assertAvailable()
       const capturedPolicy = policy()
       const briefingContext = await briefings?.prepareChatContext()
+      const previous = chatStore.memorySources()
+      // Tool results may require a new provider session, but the same profile can
+      // still be used while every previously admitted source is current.
+      const reuse =
+        threadId &&
+        profile &&
+        previous.length <= 32 &&
+        previous.every((source) => {
+          if (!source.explicit) return pagePermitted(source.spaceId, source, source.revision)
+          try {
+            return getWikiPageHistoryForSpace(source).headRevisionId === source.revision
+          } catch {
+            return false
+          }
+        })
+      if (!reuse) forgetContext()
       const memory = hostDriver
         ? null
-        : await readResidentSelfProfile(
-            {
-              spaces,
-              read: (spaceId) => readWikiContextSnapshot(spaceId),
-              pagePermitted,
-              assertAvailable,
-            },
-            chatStore.memorySources()
-          )
-      const activity = hostDriver ? null : readUserActivity(evidenceStore)
+        : reuse
+          ? profile
+          : await readResidentSelfProfile(
+              { spaces, read: readWikiContextSnapshot, pagePermitted, assertAvailable },
+              previous
+            )
       if (policy() !== capturedPolicy) throw new Error('assistant-context-changed')
+      profile =
+        memory && memory.freshness.every((space) => space.state === 'fresh') ? { ...memory, invalidated: false } : null
       return {
         text: JSON.stringify({
           today: localDate(Date.now()),
@@ -199,7 +220,6 @@ export function registerResidentAgent(
           execution: agentExecution(),
           sources: RESIDENT_ARCHIVE_GUIDE,
           ...(memory ? { profile: memory.sources } : {}),
-          ...(activity ? { activity } : {}),
           ...(briefingContext ? { briefings: briefingContext.briefings } : {}),
         }),
         ...(memory ? { memory } : {}),
@@ -208,9 +228,7 @@ export function registerResidentAgent(
           assertCurrent: () => {
             if (policy() !== capturedPolicy) throw new Error('assistant-context-changed')
             for (const source of memory?.sources ?? []) {
-              const history = getWikiPageHistoryForSpace({ spaceId: source.spaceId, slug: source.slug })
-              if (history.headRevisionId !== source.revision || !pagePermitted(source.spaceId, source))
-                throw new Error('assistant-context-changed')
+              if (!pagePermitted(source.spaceId, source, source.revision)) throw new Error('assistant-context-changed')
             }
             briefingContext?.assertCurrent()
           },
@@ -304,7 +322,7 @@ export function registerResidentAgent(
           ask: (request, signal) => interactions.ask({ ...request, turnId }, signal),
           changed: () => {
             for (const window of BrowserWindow.getAllWindows())
-              if (!window.isDestroyed()) window.webContents.send(CHANNELS.memoryChanged)
+              if (!window.isDestroyed()) window.webContents.send(CHANNELS.memoryChanged, 'workItems')
             notifyRenderer()
           },
         })
@@ -325,6 +343,7 @@ export function registerResidentAgent(
           if (progressSteps.length > 32) progressSteps.shift()
           onUpdate({ ...step, turnId, provider, type: 'reasoning' })
         }
+        let usedTool = false
         const tools = createResidentTurnTools({
           memory: makeMemoryTool,
           data: dataTool,
@@ -332,6 +351,7 @@ export function registerResidentAgent(
           archive: archiveSession,
           conversation: conversationTool,
           onCall: (tool, raw) => {
+            usedTool = true
             const label = residentProgressLabel(tool, (raw as { action?: unknown } | null)?.action, dutchProgress)
             if (label) reportProgress(label)
           },
@@ -363,8 +383,16 @@ export function registerResidentAgent(
             },
           })
         }
+        const day = localDate(Date.now())
+        const resume =
+          session &&
+          session.threadId === threadId &&
+          session.day === day &&
+          session.messageId === input.continuation?.previousMessageId &&
+          !briefings
+        session = null
         return runAgentTurn(
-          { turnId, provider, prompt },
+          { turnId, provider, prompt: resume ? instruction : prompt },
           (update) => {
             if (archiveSession?.requiresValidation() && (update.type === 'response' || update.type === 'reasoning'))
               return
@@ -389,19 +417,20 @@ export function registerResidentAgent(
             tools,
             computer: { kind: 'local' },
             workingDirectory: workspace,
-            // The canonical SQLite transcript is supplied above on every turn.
-            // A provider session would retain source content we can no longer filter.
-            threadId: null,
+            threadId: resume ? threadId : null,
             onThread: () => {},
             ask: async (request, signal) => {
+              usedTool = true
               guard()
               const answer = await interactions.ask({ ...request, turnId }, signal)
               guard()
               return answer
             },
           }
-        ).then((result) =>
-          archiveSession
+        ).then((result) => {
+          if (result.threadId && input.continuation && !usedTool && !archiveSession?.requiresValidation() && !briefings)
+            session = { threadId: result.threadId, messageId: turnId, day }
+          return archiveSession
             ? {
                 ...result,
                 steps: [
@@ -410,7 +439,7 @@ export function registerResidentAgent(
                 ].slice(-32),
               }
             : result
-        )
+        })
       },
       ...(hostDriver ? { detachHost: hostDriver.detach, stopHost: hostDriver.stop } : {}),
       cancel: (turnId) => {
@@ -699,23 +728,30 @@ export function registerResidentAgent(
     const next = policy()
     if (next === currentPolicy) return
     currentPolicy = next
+    forgetContext()
     void service.setContextPolicy(next).catch((error) => console.error('[assistant] policy cancellation failed', error))
   }
   const unsubscribeSettings = subscribeSettingsChanges(synchronizePolicy)
   const unsubscribeDeletion = evidenceStore.subscribeEvidenceDeletion(synchronizePolicy)
   const unsubscribeWiki = subscribeWikiContextInvalidation(() => {
+    forgetContext()
     void service
       .invalidateContext()
       .catch((error) => console.error('[assistant] Wiki context invalidation failed', error))
   })
-  const unsubscribeWikiContent = subscribeWikiContentChanges(notifyRenderer)
+  const unsubscribeWikiContent = subscribeWikiContentChanges(() => {
+    forgetContext()
+    notifyRenderer()
+  })
   let previousNotes = getDictationHistorySnapshot()
   const unsubscribeNotes = subscribeDictationHistoryChanges(() => {
     const nextNotes = getDictationHistorySnapshot()
     const changed = noteHistoryChanged(previousNotes, nextNotes)
     if (nextNotes.state === 'available') previousNotes = nextNotes
-    if (changed)
+    if (changed) {
+      forgetContext()
       void service.invalidateContext().catch((error) => console.error('[assistant] note invalidation failed', error))
+    }
     notifyConversation()
   })
   const unsubscribeSuggestions = subscribeResidentTaskSuggestions((input) => service.appendTaskSuggestion(input))

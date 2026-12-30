@@ -115,7 +115,7 @@ export function scoreAgentContextPage(page: WikiPage, queryTerms: string[]) {
 
 const scorePage = scoreAgentContextPage
 
-export function isPrivateSelfProfilePage(page: Pick<WikiPage, 'slug' | 'title'>) {
+export function isPrivateSelfProfilePage(page: Pick<WikiPage, 'slug'>) {
   return page.slug === 'people/me' || /^(?:people|concepts)\/(?:work-profile|about-me|over-mij)$/.test(page.slug)
 }
 

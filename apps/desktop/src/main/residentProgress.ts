@@ -20,6 +20,7 @@ export function residentProgressLabel(tool: string, action: unknown, dutch: bool
     'remember_memory:create': ['Ik maak het document aan.', 'I’m creating the document.'],
     'remember_memory:patch': ['Ik werk het document bij.', 'I’m updating the document.'],
     'remember_memory:ensure': ['Ik bewaar de bron in je Space.', 'I’m saving the source in your Space.'],
+    'remember_task:create': ['Ik zet de nieuwe taak klaar.', 'I’m preparing the new task.'],
     remember_task: ['Ik bekijk de taak en de gevraagde actie.', 'I’m reviewing the task and the requested action.'],
     remember_chat: [
       'Ik zoek eerdere berichten in ons gesprek op.',

@@ -3424,7 +3424,8 @@ See docs/native-verification.md for prerequisites and evidence.`)
         checks,
       })
     } else if (mode === 'smoke' && process.argv.includes('--agent-documents-ui')) {
-      report.scope = 'Native Agent project/document creation, follow-up edit, saved links and full restart'
+      report.scope =
+        'Native Agent thread continuation, task creation, project/document creation, follow-up edit, links and restart'
       report.inference = 'Deterministic provider over the real native dynamic-tool transport; no live model or capture'
       await agentDocumentsQa(await launch(), webUrl, runDirectory)
       await closeElectron()

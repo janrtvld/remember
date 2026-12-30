@@ -540,9 +540,9 @@ export async function listWikiPages(spaceId: string) {
   return listKnowledgePagesAt(localSpaceDirectory(spaceId))
 }
 
-export async function readWikiContextSnapshot(spaceId: string) {
+export async function readWikiContextSnapshot(spaceId: string, include?: (slug: string) => boolean) {
   return {
-    pages: await readKnowledgePagesAt(localSpaceDirectory(spaceId)),
+    pages: await readKnowledgePagesAt(localSpaceDirectory(spaceId), include),
     checkedAt: Date.now(),
     state: 'fresh' as const,
   }

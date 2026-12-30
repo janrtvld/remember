@@ -1806,7 +1806,7 @@ export interface RememberBridge {
   getDayRevision: () => Promise<number>
   listDaySnapshot: () => Promise<DaySnapshot>
   onDays: (listener: (changes: DayChanges) => void) => () => void
-  onMemoryChanged: (listener: () => void) => () => void
+  onMemoryChanged: (listener: (scope?: 'workItems') => void) => () => void
   listWorkItems: () => Promise<WorkItem[]>
   setConversationActionCompleted: (
     dayId: string,

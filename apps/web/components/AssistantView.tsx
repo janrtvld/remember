@@ -89,7 +89,7 @@ const AssistantChat = memo(function AssistantChat({
   const draftValue = useRef('')
   const actionLock = useRef(false)
   const taskActionLock = useRef(false)
-  const { scroll, content, awayFromBottom, onScroll, interrupt, followNext, align } = useAssistantScroll()
+  const { scroll, content, footer, awayFromBottom, onScroll, interrupt, followNext, align } = useAssistantScroll()
   const {
     conversation,
     setConversation,
@@ -815,7 +815,26 @@ const AssistantChat = memo(function AssistantChat({
   }
 
   return (
-    <div data-assistant-empty={emptyChat} className="relative flex h-full min-h-0 flex-col">
+    <div
+      data-assistant-empty={emptyChat}
+      ref={scroll}
+      data-assistant-scroll
+      onWheel={interrupt}
+      onPointerDown={interrupt}
+      onKeyDown={(event) => {
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
+          interrupt()
+        }
+      }}
+      onScroll={(event) => {
+        markVisibleRead()
+        const viewport = event.currentTarget
+        onScroll(viewport)
+        if (viewport.scrollTop < 160 && !isNearLatest(viewport) && !earlierError) void loadEarlier()
+      }}
+      className="app-no-drag custom-scrollbar relative flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-contain [overflow-anchor:none]"
+      style={{ scrollbarGutter: 'stable both-edges' }}
+    >
       <AssistantNotifications
         conversation={conversation}
         error={error}
@@ -823,115 +842,98 @@ const AssistantChat = memo(function AssistantChat({
       />
       <h1 className="sr-only">{t('Agent')}</h1>
       <div
-        ref={scroll}
-        data-assistant-scroll
-        onWheel={interrupt}
-        onPointerDown={interrupt}
-        onKeyDown={(event) => {
-          if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
-            interrupt()
-          }
-        }}
-        onScroll={(event) => {
-          markVisibleRead()
-          const viewport = event.currentTarget
-          onScroll(viewport)
-          if (viewport.scrollTop < 160 && !isNearLatest(viewport) && !earlierError) void loadEarlier()
-        }}
-        className={
-          emptyChat
-            ? 'hidden'
-            : 'custom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]'
-        }
-        style={{ scrollbarGutter: 'stable both-edges' }}
+        ref={content}
+        data-assistant-content
+        className={emptyChat ? 'hidden' : 'mx-auto w-full max-w-[45rem] shrink-0 px-4 pt-9 pb-4'}
       >
-        <div ref={content} data-assistant-content className="mx-auto w-full max-w-[45rem] px-4 pt-9 pb-7">
-          {!conversation && !error ? (
-            <div role="status" className="flex min-h-40 items-center justify-center gap-2 text-slate-500 text-sm">
-              <Spinner size="xs" />
-              {t('Gesprek laden')}
-            </div>
-          ) : null}
-          {conversation?.hasEarlier ? (
-            <div
-              role="status"
-              className="flex h-8 items-center justify-center text-slate-500"
-              aria-label={loadingEarlier ? t('Gesprek laden') : undefined}
-            >
-              {loadingEarlier ? <Spinner size="xs" /> : null}
-            </div>
-          ) : null}
-          {earlierError ? (
-            <Button size="small" variant="text" color="secondary" onClick={() => void loadEarlier()}>
-              {t('Opnieuw proberen')}
-            </Button>
-          ) : null}
-          <div className="space-y-4 [&>article:not(:last-child)]:mb-8">
-            {conversation ? (
-              <AssistantTimeline
-                conversation={conversation}
-                actions={timelineActions}
-                reviewId={visibleRequests[0]?.turnId}
-                stoppingId={stoppingId}
-                commandError={commandError}
-                taskError={taskActionError}
-                taskPending={taskPending !== null || (!sharedTaskChat && pending)}
-                pending={pending}
-                busy={
-                  busy || unfinishedHostJob || hostResultNeedsCheck || !canSend || (sharedTaskChat && recoveryRequired)
-                }
-                hostBusy={pending || Boolean(queueEdit) || !canUseAgent}
-              />
-            ) : null}
-            {unconfirmedMessages
-              .filter((message) => !message.queued || message.failed)
-              .map((message) => (
-                <div key={message.id} data-assistant-local-message={message.id} className="space-y-4">
-                  <UserMessage id={message.id} text={message.text} />
-                  {message.failed ? (
-                    <div role="alert" className="flex flex-wrap items-center gap-2 text-slate-500 text-sm">
-                      <span>{t('Verzenden niet bevestigd. Je bericht blijft bewaard.')}</span>
-                      <Button
-                        size="small"
-                        variant="text"
-                        color="secondary"
-                        disabled={busy || !canSend}
-                        onClick={() => void run(undefined, message)}
-                      >
-                        {t('Opnieuw proberen')}
-                      </Button>
-                    </div>
-                  ) : !activeId && !unfinishedCommand ? (
-                    <div>
-                      <AssistantProgress active steps={[]} startedAt={message.createdAt} />
-                    </div>
-                  ) : null}
-                </div>
-              ))}
+        {!conversation && !error ? (
+          <div role="status" className="flex min-h-40 items-center justify-center gap-2 text-slate-500 text-sm">
+            <Spinner size="xs" />
+            {t('Gesprek laden')}
           </div>
-          <AgentWorkerControls
-            requests={visibleRequests}
-            error={
-              activeTaskAction
-                ? taskReviewReady
-                  ? interactionError
-                  : ''
-                : !hostJob || hostReviewReady
-                  ? interactionError
-                  : ''
-            }
-            onRefresh={async () => {
-              const read = interactionReader.current
-              if (!read) throw new Error('agent-interaction-read-unavailable')
-              return read()
-            }}
-            onFocusCapture={(event) => {
-              if (event.target instanceof HTMLElement) retainControlFocus(event.target)
-            }}
-          />
+        ) : null}
+        {conversation?.hasEarlier ? (
+          <div
+            role="status"
+            className="flex h-8 items-center justify-center text-slate-500"
+            aria-label={loadingEarlier ? t('Gesprek laden') : undefined}
+          >
+            {loadingEarlier ? <Spinner size="xs" /> : null}
+          </div>
+        ) : null}
+        {earlierError ? (
+          <Button size="small" variant="text" color="secondary" onClick={() => void loadEarlier()}>
+            {t('Opnieuw proberen')}
+          </Button>
+        ) : null}
+        <div className="space-y-4 [&>article:not(:last-child)]:mb-8">
+          {conversation ? (
+            <AssistantTimeline
+              conversation={conversation}
+              actions={timelineActions}
+              reviewId={visibleRequests[0]?.turnId}
+              stoppingId={stoppingId}
+              commandError={commandError}
+              taskError={taskActionError}
+              taskPending={taskPending !== null || (!sharedTaskChat && pending)}
+              pending={pending}
+              busy={
+                busy || unfinishedHostJob || hostResultNeedsCheck || !canSend || (sharedTaskChat && recoveryRequired)
+              }
+              hostBusy={pending || Boolean(queueEdit) || !canUseAgent}
+            />
+          ) : null}
+          {unconfirmedMessages
+            .filter((message) => !message.queued || message.failed)
+            .map((message) => (
+              <div key={message.id} data-assistant-local-message={message.id} className="space-y-4">
+                <UserMessage id={message.id} text={message.text} />
+                {message.failed ? (
+                  <div role="alert" className="flex flex-wrap items-center gap-2 text-slate-500 text-sm">
+                    <span>{t('Verzenden niet bevestigd. Je bericht blijft bewaard.')}</span>
+                    <Button
+                      size="small"
+                      variant="text"
+                      color="secondary"
+                      disabled={busy || !canSend}
+                      onClick={() => void run(undefined, message)}
+                    >
+                      {t('Opnieuw proberen')}
+                    </Button>
+                  </div>
+                ) : !activeId && !unfinishedCommand ? (
+                  <div>
+                    <AssistantProgress active steps={[]} startedAt={message.createdAt} />
+                  </div>
+                ) : null}
+              </div>
+            ))}
         </div>
+        <AgentWorkerControls
+          requests={visibleRequests}
+          error={
+            activeTaskAction
+              ? taskReviewReady
+                ? interactionError
+                : ''
+              : !hostJob || hostReviewReady
+                ? interactionError
+                : ''
+          }
+          onRefresh={async () => {
+            const read = interactionReader.current
+            if (!read) throw new Error('agent-interaction-read-unavailable')
+            return read()
+          }}
+          onFocusCapture={(event) => {
+            if (event.target instanceof HTMLElement) retainControlFocus(event.target)
+          }}
+        />
       </div>
-      <div className={emptyChat ? 'relative my-auto w-full shrink-0' : 'relative w-full shrink-0'}>
+      <div
+        ref={footer}
+        className={emptyChat ? 'relative my-auto w-full shrink-0' : 'sticky bottom-0 mt-auto w-full shrink-0 bg-white'}
+      >
         {awayFromBottom && !emptyChat ? (
           <Button
             size="small"
@@ -948,7 +950,7 @@ const AssistantChat = memo(function AssistantChat({
             <IconArrowDown className="size-4" aria-hidden="true" />
           </Button>
         ) : null}
-        <div className="custom-scrollbar -my-3 overflow-y-hidden py-3" style={{ scrollbarGutter: 'stable both-edges' }}>
+        <div className={emptyChat ? undefined : 'pt-3'}>
           <div
             className={
               emptyChat ? 'mx-auto w-full max-w-[42rem] px-4 pb-[6vh]' : 'mx-auto w-full max-w-[45rem] px-4 pb-4'
@@ -1174,7 +1176,7 @@ const AssistantChat = memo(function AssistantChat({
                 if (queueing && !draft.trim() && unfinishedCommand) void stopCommand(unfinishedCommand.id)
                 else void run()
               }}
-              className="rounded-[1.25rem] border border-slate-200 bg-white p-2 shadow-soft transition-[border-color,box-shadow] duration-150 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-300/50 motion-reduce:transition-none contrast-more:border-slate-700"
+              className="rounded-[1.25rem] border border-slate-200 bg-white p-2 shadow-soft transition-[border-color,box-shadow] duration-150 focus-within:border-slate-400 focus-within:ring-2 focus-within:ring-slate-300/50 motion-reduce:transition-none contrast-more:border-slate-700"
             >
               <label htmlFor="assistant-message" className="sr-only">
                 {t('Bericht aan de agent')}

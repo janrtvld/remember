@@ -1,7 +1,7 @@
 import type { CodexClientTool } from './codexClientTools'
 import { RESIDENT_MEMORY_SEARCH_LIMIT } from './residentAgentMemoryTool'
 import type { createResidentArchiveSession } from './residentArchiveSession'
-import { residentDataQuerySchema } from './residentDataTool'
+import { type ResidentDataTool, residentDataQuerySchema } from './residentDataTool'
 
 // Every source tool uses the same turn-local read ledger. Successful reviewed
 // writes rebase only their own records, before the final freshness check.
@@ -14,18 +14,19 @@ export function createResidentTurnTools({
   onCall,
 }: {
   memory(searchLimit?: number): CodexClientTool
-  data: CodexClientTool
+  data: ResidentDataTool
   task: CodexClientTool
   archive: ReturnType<typeof createResidentArchiveSession> | null
   conversation?: CodexClientTool
   onCall?: (name: string, input: unknown) => void
 }): CodexClientTool[] {
   const memoryTool = makeMemoryTool()
+  const createdTasks: string[] = []
   const filteredDataTool = archiveSession
     ? {
         ...dataTool,
         description:
-          'Read privacy-filtered Remember data from the primary Mac. Start with day_state for the compact saved Day summary, task snapshot and changes since the previous sync; unavailable means no currently admitted sync snapshot. Read tasks for current stored status, user adoption and uncertainty; an automatically derived task is not a confirmed user commitment. For a named project, topic or issue, use query with that short name or ID before paginating tasks, overview or activity_details. These are text matches, not proof of project membership; describe missing matches as a search limitation. For details or dates without a saved snapshot, use overview: representative excerpts across apps, not exhaustive content or proof of work completed. Follow nextOffset. Use activity_details only for a specific detail, never to exhaustively scan a week. Use remember_archive for recorded conversations. Never infer conversation records from screen text or old assistant replies.',
+          'Read privacy-filtered Remember data from the primary Mac. Start with day_state for the compact saved Day summary, task snapshot and changes since the previous sync; unavailable means no currently admitted sync snapshot. Use tasks for the Tasks tab. openTotal counts all matching open tasks across pages. Follow nextOffset to list them. Include tasks with restricted details, and say when a title is unavailable. Read tasks for current stored status, user adoption and uncertainty; an automatically derived task is not a confirmed user commitment. For a named project, topic or issue, use query with that short name or ID before paginating tasks, overview or activity_details. These are text matches, not proof of project membership; describe missing matches as a search limitation. For details or dates without a saved snapshot, use overview: representative excerpts across apps, not exhaustive content or proof of work completed. Follow nextOffset. Use activity_details only for a specific detail, never to exhaustively scan a week. Use remember_archive for recorded conversations. Never infer conversation records from screen text or old assistant replies.',
         inputSchema: {
           type: 'object',
           additionalProperties: false,
@@ -44,9 +45,13 @@ export function createResidentTurnTools({
           if ((raw as { action?: unknown })?.action === 'conversations')
             throw new Error('use-remember-archive-conversations')
           const input = structuredClone(raw)
+          const isTaskList = (input as { action?: string })?.action === 'tasks'
+          const start = createdTasks.length
           const result = await dataTool.call(input, context)
-          archiveSession.recordOtherRead(JSON.stringify(input), result, (signal) =>
-            dataTool.call(input, { ...context, signal })
+          // Replay earlier pages without our own approved additions. Each new row is checked separately.
+          const key = isTaskList ? `tasks:${start}:${JSON.stringify(input)}` : JSON.stringify(input)
+          archiveSession.recordOtherRead(key, result, (signal) =>
+            dataTool.call(input, { ...context, signal }, isTaskList ? createdTasks.slice(start) : [])
           )
           return result
         },
@@ -111,13 +116,16 @@ export function createResidentTurnTools({
           : null
       const result = await taskTool.call(raw, context)
       if (archiveSession) {
-        const taskId = (raw as { taskId: string }).taskId
-        if ((result as { saved?: boolean }).saved && before)
-          await archiveSession.refreshTaskReads(taskId, before, result, context.signal)
+        const receipt = result as { saved?: boolean; task?: { id: string } }
+        if (request.action === 'create' && !receipt.saved) return result
+        const taskId = request.action === 'create' ? receipt.task?.id : request.taskId
+        if (!taskId) throw new Error('task-id-missing')
+        if (request.action === 'create' && !createdTasks.includes(taskId)) createdTasks.push(taskId)
+        if (receipt.saved && before) await archiveSession.refreshTaskReads(taskId, before, result, context.signal)
         const read = (signal: AbortSignal) => taskTool.call({ action: 'read', taskId }, { ...context, signal })
         archiveSession.recordOtherRead(
           `task:${taskId}`,
-          request.action === 'read' ? result : await read(context.signal),
+          request.action === 'read' ? result : receipt.saved ? { task: receipt.task } : await read(context.signal),
           read
         )
       }

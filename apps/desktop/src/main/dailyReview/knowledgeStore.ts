@@ -281,14 +281,19 @@ export function listKnowledgePagesAt(directory: string): DailyReviewWikiPage[] {
   )
 }
 
-export async function readKnowledgePagesAt(directory: string): Promise<DailyReviewWikiPage[]> {
+export async function readKnowledgePagesAt(
+  directory: string,
+  include?: (slug: string) => boolean
+): Promise<DailyReviewWikiPage[]> {
   const pages: DailyReviewWikiPage[] = []
   // Yield before disk work and between batches so Electron can handle input and cancellation.
   await setImmediate()
   let batchStarted = performance.now()
   for (const path of markdownFiles(directory)) {
-    const page = readKnowledgePageAt(directory, path)
-    if (page) pages.push(page)
+    if (!include || include(pageSlug(directory, path))) {
+      const page = readKnowledgePageAt(directory, path)
+      if (page) pages.push(page)
+    }
     if (performance.now() - batchStarted >= 8) {
       await setImmediate()
       batchStarted = performance.now()
@@ -985,6 +990,14 @@ export function removeKnowledgeForSession(sessionId: string, deletedAt = Date.no
     deletedAt,
     changed.map((slug) => `bron verwijderd uit: ${slug}`)
   )
+}
+
+/** Detect both app revisions and external edits without reading the Markdown again. */
+export function personalPageVersion(slugValue: string) {
+  const slug = safeSlug(slugValue)
+  const file = statSync(pagePath(personalWikiDirectory(), slug), { bigint: true })
+  const revision = getWikiPageHead('personal', slug)?.headRevisionId
+  return `${slug}:${revision}:${file.ino}:${file.ctimeNs}:${file.mtimeNs}:${file.size}`
 }
 
 export function getKnowledgePageHistoryAt(directory: string, slugValue: string): WikiPageHistory {

@@ -16,7 +16,7 @@ const settings = {
   includedWebsites: [],
 }
 const context = { threadId: 'thread', turnId: 'turn', callId: 'call', signal: new AbortController().signal }
-function setup(taskOverrides: Partial<WorkItem> = {}) {
+function setup(taskOverrides: Partial<WorkItem> = {}, moreTasks: Partial<WorkItem>[] = []) {
   const entries = Array.from({ length: 12 }, (_, i) => ({
     evidenceId: `screen-${i}`,
     timestamp: now + i,
@@ -59,6 +59,7 @@ function setup(taskOverrides: Partial<WorkItem> = {}) {
           status: 'todo',
           ...taskOverrides,
         },
+        ...moreTasks,
       ],
       ambientTasks: { hasTaskSources: () => false },
     } as unknown as Dependencies['store'],
@@ -306,4 +307,70 @@ test('task retrieval retains automatic ownership and unresolved completion inste
   const manual = (await setup().tool.call({ action: 'tasks' }, context)) as { entries: Record<string, unknown>[] }
   assert.equal(manual.entries[0]?.userOwned, true)
   assert.equal(manual.entries[0]?.uncertainty, null)
+})
+
+test('task counts match the tab across pages without disclosing private source content', async () => {
+  const task = (
+    id: string,
+    kind: WorkItem['sources'][number]['kind'],
+    lifecycle: WorkItem['lifecycle'] = 'open'
+  ): Partial<WorkItem> => ({
+    id,
+    title: id,
+    description: 'Private source detail',
+    lifecycle,
+    status: 'todo',
+    sources: [
+      {
+        id,
+        kind,
+        workdayId: 'today',
+        observedAt: kind === 'observed' ? now : now - 1,
+        label: '',
+        detail: '',
+        conversationStartTime: null,
+        confidence: null,
+      },
+    ],
+    facts: [],
+    observations: [],
+  })
+  const suggestions = Array.from({ length: 4 }, (_, i) => task(`Suggestion ${i}`, 'observed'))
+  const { tool } = setup({ ...suggestions[0], description: '' }, [
+    ...suggestions.slice(1).map((item) => ({ ...item, description: '' })),
+    task('Meeting follow-up', 'meeting'),
+    task('Older task', 'legacy'),
+    ...Array.from({ length: 8 }, (_, i) => task(`Done ${i}`, 'manual', 'completed')),
+  ])
+  const list = (await tool.call({ action: 'tasks' }, context)) as {
+    openTotal: number
+    total: number
+    nextOffset: number
+    entries: WorkItem[]
+  }
+  assert.equal(list.openTotal, 6)
+  assert.equal(list.total, 14)
+  assert.equal(list.nextOffset, 10)
+  assert.deepEqual(
+    list.entries.slice(4, 6).map((item) => item.title),
+    ['Meeting follow-up', 'Older task']
+  )
+  assert(!JSON.stringify(list.entries.slice(4, 6)).includes('Private source detail'))
+  const next = (await tool.call({ action: 'tasks', offset: list.nextOffset }, context)) as {
+    openTotal: number
+    entries: WorkItem[]
+  }
+  assert.equal(next.openTotal, 6)
+  assert.equal(next.entries.length, 4)
+  const excluded = setup({
+    ...task('Hidden capture', 'observed'),
+    sources: [{ kind: 'observed', workdayId: 'missing', observedAt: now }] as WorkItem['sources'],
+  })
+  const restricted = (await excluded.tool.call({ action: 'tasks' }, context)) as {
+    openTotal: number
+    entries: WorkItem[]
+  }
+  assert.equal(restricted.openTotal, 1)
+  assert.equal(restricted.entries[0].title, undefined)
+  assert.equal(restricted.entries[0].description, undefined)
 })

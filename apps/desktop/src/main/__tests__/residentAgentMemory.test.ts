@@ -102,6 +102,38 @@ test('standing profile retrieval is fresh, private, bounded, and revalidates ear
   assert.deepEqual((await readResidentSelfProfile(dependencies)).sources, [])
 })
 
+test('ordinary chat reads only profile candidates and previously used pages across Spaces', async () => {
+  const reads: string[] = []
+  const checked: string[] = []
+  const dependencies = {
+    spaces: () => [space('personal'), space('team')],
+    read: async (id: string, include?: (slug: string) => boolean) => {
+      const pages = ['people/me', 'projects/other', 'projects/used']
+        .filter((slug) => !include || include(slug))
+        .map((slug) => page(slug))
+      reads.push(...pages.map((page) => `${id}/${page.slug}`))
+      return { state: 'fresh' as const, checkedAt: 42, pages }
+    },
+    pagePermitted: (id: string, page: WikiPage) => {
+      checked.push(`${id}/${page.slug}`)
+      return true
+    },
+    assertAvailable: () => {},
+  }
+  const previous = { spaceId: 'team', slug: 'projects/used', revision: 'r1' }
+  const profile = await readResidentSelfProfile(dependencies, [previous])
+  assert.equal(profile.invalidated, false)
+  assert.deepEqual(reads, ['personal/people/me', 'team/projects/used'])
+  assert.deepEqual(checked.sort(), reads)
+  assert.deepEqual(
+    profile.sources.map((source) => source.slug),
+    ['people/me']
+  )
+
+  const changed = await readResidentSelfProfile(dependencies, [{ ...previous, revision: 'old' }])
+  assert.equal(changed.invalidated, true)
+})
+
 test('a self profile without a history revision is omitted without blocking ordinary chat', async (t) => {
   const store = storeFor(t)
   const calls: Parameters<ResidentAgentDriver['run']>[0][] = []

@@ -1,13 +1,15 @@
 import type { WikiPage } from '@remember/shared'
+import { isPrivateSelfProfilePage } from './agentContextService'
 import { readAgentLearningEvent } from './agentLearning'
 import type { EvidenceStore } from './dailyReview/evidenceStore'
+import { personalPageVersion } from './dailyReview/knowledgeStore'
 import type { UserActivityPatterns } from './dailyReview/userActivity'
 import { readUserActivity } from './dailyReview/userActivityReader'
 import { readResidentSelfProfile } from './residentAgentMemory'
-import { residentWikiPagePermitted } from './residentWikiPrivacy'
+import { residentWikiPagePermitted, type WikiPermissionHistory } from './residentWikiPrivacy'
 import { getSettings } from './settings'
 import { resolveWikiEvidenceSource } from './wikiEvidenceSource'
-import { getWikiOverview, getWikiPageHistoryForSpace, readWikiContextSnapshot } from './wikiSpaceStore'
+import { getWikiAccess, getWikiPageHistoryForSpace, readWikiContextSnapshot } from './wikiSpaceStore'
 
 /**
  * What every Remember reader knows about the person before looking at today's
@@ -31,10 +33,29 @@ export const USER_BRIEF_GUIDANCE =
 
 /** A Wiki page may reach an agent only while every source Remember wrote it from is still present and permitted. */
 export function createWikiPagePermission(store: EvidenceStore) {
-  return (spaceId: string, page: Pick<WikiPage, 'slug'>) => {
+  // Cache only the profile lineage. Recheck its underlying evidence and settings on every guard.
+  let profile: { version: string; history: WikiPermissionHistory } | undefined
+  return (spaceId: string, page: Pick<WikiPage, 'slug'>, expectedRevision?: string) => {
     try {
+      const version = spaceId === 'personal' && isPrivateSelfProfilePage(page) ? personalPageVersion(page.slug) : null
+      let history: WikiPermissionHistory
+      if (profile && version === profile.version) {
+        history = profile.history
+      } else {
+        history = getWikiPageHistoryForSpace({ spaceId, slug: page.slug })
+        if (version) {
+          profile = {
+            version,
+            history: {
+              headRevisionId: history.headRevisionId,
+              revisions: history.revisions.map(({ id, actor, evidence }) => ({ id, actor, evidence })),
+            },
+          }
+        }
+      }
+      if (expectedRevision !== undefined && history.headRevisionId !== expectedRevision) return false
       return residentWikiPagePermitted(
-        getWikiPageHistoryForSpace({ spaceId, slug: page.slug }),
+        history,
         (source) =>
           resolveWikiEvidenceSource(source, {
             agentEvent: readAgentLearningEvent,
@@ -50,8 +71,8 @@ export function createWikiPagePermission(store: EvidenceStore) {
 
 export async function readUserBrief(store: EvidenceStore, now = Date.now()): Promise<UserBrief> {
   const memory = await readResidentSelfProfile({
-    spaces: () => getWikiOverview([]).spaces,
-    read: (spaceId) => readWikiContextSnapshot(spaceId),
+    spaces: () => getWikiAccess().spaces,
+    read: readWikiContextSnapshot,
     pagePermitted: createWikiPagePermission(store),
     assertAvailable: () => {},
   })

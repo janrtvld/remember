@@ -198,12 +198,20 @@ export function createResidentArchiveSession(dependencies: {
           action?: string
           task?: Record<string, unknown>
           entries?: Record<string, unknown>[]
+          openTotal?: number
         }
         let value: unknown
         if (key === `task:${taskId}` && previous?.task) value = { ...previous, task: update(previous.task) }
-        else if (previous?.action === 'tasks' && Array.isArray(previous.entries))
-          value = { ...previous, entries: previous.entries.map(update) }
-        else continue
+        else if (previous?.action === 'tasks' && Array.isArray(previous.entries)) {
+          const delta = Number(after.lifecycle === 'open') - Number(before.lifecycle === 'open')
+          value = {
+            ...previous,
+            entries: previous.entries.map(update),
+            ...(previous.openTotal !== undefined && previous.entries.some((item) => item.id === taskId)
+              ? { openTotal: previous.openTotal + delta }
+              : {}),
+          }
+        } else continue
         otherReads.set(key, { ...entry, value, hash: hash(value) })
       }
     },

@@ -1,8 +1,13 @@
 import type { WikiPageHistory, WikiSuggestionEvidence } from '@remember/shared'
 import { type AgentEvidence, agentEvidencePermitted } from './residentAgentPrivacy'
 
+export type WikiPermissionHistory = {
+  headRevisionId: WikiPageHistory['headRevisionId']
+  revisions: Pick<WikiPageHistory['revisions'][number], 'id' | 'actor' | 'evidence'>[]
+}
+
 export function residentWikiPagePermitted(
-  history: WikiPageHistory,
+  history: WikiPermissionHistory,
   resolve: (source: WikiSuggestionEvidence) => AgentEvidence | null,
   settings: Parameters<typeof agentEvidencePermitted>[1]
 ) {
